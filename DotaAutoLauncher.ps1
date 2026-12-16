@@ -34,6 +34,7 @@ try {
 
     Write-LauncherLog "Watcher started."
     $lastLaunchAttempt = [datetime]::MinValue
+    $managedOverlayPid = $null
     while ($true) {
         $enabled = Get-AutoWithDota
         $game = Get-Process -Name "dota2" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -42,14 +43,20 @@ try {
             if (!(Test-OverlayRunning) -and ((Get-Date) - $lastLaunchAttempt).TotalSeconds -ge 5) {
                 $lastLaunchAttempt = Get-Date
                 try {
-                    Start-Process -FilePath $Overlay -WorkingDirectory $Here
-                    Write-LauncherLog "Overlay launch requested; Dota 2 process detected."
+                    $started = Start-Process -FilePath $Overlay -WorkingDirectory $Here -PassThru
+                    $managedOverlayPid = $started.Id
+                    Write-LauncherLog "Overlay started (PID $managedOverlayPid); Dota 2 process detected."
                 } catch {
                     Write-LauncherLog ("Overlay launch failed: " + $_.Exception.Message)
                 }
             }
-        } elseif (!$game) {
-            # Do not terminate an overlay started manually; it may be useful outside a match.
+        } elseif ($managedOverlayPid) {
+            $managed = Get-Process -Id $managedOverlayPid -ErrorAction SilentlyContinue
+            if ($managed) {
+                Stop-Process -Id $managedOverlayPid -Force -ErrorAction SilentlyContinue
+                Write-LauncherLog "Stopped watcher-launched overlay because Dota 2 is not running or auto-launch is disabled."
+            }
+            $managedOverlayPid = $null
         }
 
         Start-Sleep -Seconds 2
