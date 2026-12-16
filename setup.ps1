@@ -49,4 +49,6 @@ $action = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -WindowStyl
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description "Starts Armlet Assistant when Dota 2 launches." -Force | Out-Null
+# Start the watcher immediately after installation; the logon trigger keeps it active after future sign-ins.
+Start-ScheduledTask -TaskName $TaskName
 Write-Host "Armlet Assistant setup completed." -ForegroundColor Green
