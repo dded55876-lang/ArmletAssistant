@@ -228,7 +228,26 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui::CreateContext();
     ImGui::StyleColorsDark();
     ImGui::GetIO().IniFilename = nullptr;
-    ImGui::GetStyle().Colors[ImGuiCol_WindowBg] = ImVec4(0.035f, 0.055f, 0.08f, 0.94f);
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.WindowRounding = 14.0f; style.ChildRounding = 10.0f;
+    style.FrameRounding = 7.0f; style.GrabRounding = 7.0f;
+    style.WindowPadding = ImVec2(18, 16); style.FramePadding = ImVec2(10, 7);
+    style.ItemSpacing = ImVec2(10, 9); style.WindowBorderSize = 0.0f;
+    style.FrameBorderSize = 0.0f;
+    ImVec4* colors = style.Colors;
+    colors[ImGuiCol_WindowBg] = ImVec4(0.035f,0.047f,0.075f,0.97f);
+    colors[ImGuiCol_ChildBg] = ImVec4(0.065f,0.082f,0.12f,0.92f);
+    colors[ImGuiCol_Border] = ImVec4(0.16f,0.20f,0.28f,0.55f);
+    colors[ImGuiCol_Text] = ImVec4(0.91f,0.94f,0.98f,1);
+    colors[ImGuiCol_TextDisabled] = ImVec4(0.48f,0.55f,0.66f,1);
+    colors[ImGuiCol_FrameBg] = ImVec4(0.10f,0.13f,0.19f,1);
+    colors[ImGuiCol_FrameBgHovered] = ImVec4(0.14f,0.19f,0.27f,1);
+    colors[ImGuiCol_CheckMark] = ImVec4(0.30f,0.82f,0.67f,1);
+    colors[ImGuiCol_Button] = ImVec4(0.12f,0.28f,0.29f,1);
+    colors[ImGuiCol_ButtonHovered] = ImVec4(0.16f,0.40f,0.38f,1);
+    colors[ImGuiCol_Header] = ImVec4(0.12f,0.24f,0.27f,1);
+    colors[ImGuiCol_PlotHistogram] = ImVec4(0.30f,0.82f,0.67f,1);
+    colors[ImGuiCol_Separator] = ImVec4(0.18f,0.23f,0.31f,0.85f);
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(g_device, g_context);
 
@@ -246,24 +265,41 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
         ImGui::SetNextWindowPos(ImVec2(0,0), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(410,250), ImGuiCond_Always);
-        ImGui::Begin("ARMLET ASSISTANT  |  DX11", nullptr,
+        ImGui::SetNextWindowSize(ImVec2(460,330), ImGuiCond_Always);
+        ImGui::Begin("ARMLET ASSISTANT", nullptr,
             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
         GameState s;
         { std::lock_guard<std::mutex> lock(g_stateMutex); s = g_state; }
-        ImGui::TextColored(ImVec4(0.35f,0.85f,0.55f,1), "%s", s.connected ? "GSI CONNECTED" : "WAITING FOR GSI");
-        ImGui::Separator();
-        ImGui::Text("Player: %s", s.player.c_str());
-        ImGui::Text("Map: %s", s.map.c_str());
+        ImGui::TextDisabled("DOTA 2 COMPANION  /  LIVE STATUS");
+        ImGui::SameLine(ImGui::GetWindowWidth() - 142.0f);
+        ImGui::TextColored(s.connected ? ImVec4(0.30f,0.86f,0.68f,1) : ImVec4(0.95f,0.66f,0.30f,1),
+            "%s", s.connected ? "● CONNECTED" : "● WAITING");
+        ImGui::Spacing();
+        ImGui::BeginChild("player_card", ImVec2(0, 62), true);
+        ImGui::TextDisabled("CURRENT PLAYER");
+        ImGui::Text("%s", s.player.c_str());
+        ImGui::SameLine(ImGui::GetWindowWidth() - 105.0f);
+        if (s.level >= 0) ImGui::TextColored(ImVec4(0.48f,0.75f,1.0f,1), "LEVEL %d", s.level);
+        ImGui::TextDisabled("%s", s.map.c_str());
+        ImGui::EndChild();
+        ImGui::Spacing();
+        ImGui::Text("VITALS");
         if (s.health >= 0 && s.maxHealth > 0) {
-            ImGui::Text("HP: %d / %d", s.health, s.maxHealth);
-            ImGui::ProgressBar((float)s.health / (float)s.maxHealth, ImVec2(-1,0));
-        } else ImGui::TextDisabled("HP: waiting for player data");
-        if (s.mana >= 0 && s.maxMana > 0) ImGui::Text("Mana: %d / %d", s.mana, s.maxMana);
-        if (s.level >= 0) ImGui::Text("Level: %d", s.level);
+            ImGui::TextColored(ImVec4(0.98f,0.43f,0.47f,1), "HP   %d / %d", s.health, s.maxHealth);
+            ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.88f,0.29f,0.36f,1));
+            ImGui::ProgressBar((float)s.health / (float)s.maxHealth, ImVec2(-1,12), "");
+            ImGui::PopStyleColor();
+        } else ImGui::TextDisabled("HP   Waiting for player data");
+        if (s.mana >= 0 && s.maxMana > 0) {
+            ImGui::TextColored(ImVec4(0.40f,0.68f,1.0f,1), "MANA %d / %d", s.mana, s.maxMana);
+            ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.27f,0.55f,0.92f,1));
+            ImGui::ProgressBar((float)s.mana / (float)s.maxMana, ImVec2(-1,9), "");
+            ImGui::PopStyleColor();
+        } else ImGui::TextDisabled("MANA Waiting for player data");
         ImGui::Separator();
-        if (ImGui::Checkbox("Auto launch/close with Dota 2", &g_autoWithDota)) SaveAppSettings();\n        ImGui::TextDisabled("F7: hide/show overlay   |   GSI: 127.0.0.1:3000");
-        ImGui::TextWrapped("This overlay displays only data supplied by Dota GSI. It does not reveal fog-of-war-hidden units or wards.");
+        ImGui::Text("PREFERENCES");
+        if (ImGui::Checkbox("Auto launch and close with Dota 2", &g_autoWithDota)) SaveAppSettings();
+        ImGui::TextDisabled("F7  Hide / show     |     GSI  127.0.0.1:3000");
         ImGui::End();
         ImGui::Render();
         const float clear[4] = {0,0,0,1};
