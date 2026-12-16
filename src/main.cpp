@@ -71,9 +71,9 @@ static void SaveAppSettings() {
     WritePrivateProfileStringW(L"Automation", L"AutoWithDota", g_autoWithDota ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"Features", L"WisdomAlerts", g_wisdomAlerts ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"Features", L"ArmletCoach", g_showArmletCoach ? L"1" : L"0", path.c_str());
+    wchar_t value[32]{};
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", g_armletHpThreshold); WritePrivateProfileStringW(L"ArmletCoach", L"HpHintThreshold", value, path.c_str());
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_armletRhythmSeconds * 1000.0f)); WritePrivateProfileStringW(L"ArmletCoach", L"RhythmMs", value, path.c_str());
-    wchar_t value[32]{};
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", g_theme); WritePrivateProfileStringW(L"Appearance", L"Theme", value, path.c_str());
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_uiScale * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"ScalePercent", value, path.c_str());
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_uiOpacity * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"OpacityPercent", value, path.c_str());
