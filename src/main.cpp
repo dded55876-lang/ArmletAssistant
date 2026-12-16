@@ -233,7 +233,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     // not injected into Dota 2 and does not read or modify the game's process memory.
     g_hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
         wc.lpszClassName, L"Armlet Assistant DX11", WS_POPUP,
-        40, 40, 420, 260, nullptr, nullptr, wc.hInstance, nullptr);
+        40, 40, 480, 430, nullptr, nullptr, wc.hInstance, nullptr);
     SetLayeredWindowAttributes(g_hwnd, RGB(0,0,0), 0, LWA_COLORKEY);
     if (!CreateDeviceD3D(g_hwnd)) {
         CleanupDeviceD3D(); DestroyWindow(g_hwnd); g_running = false;
