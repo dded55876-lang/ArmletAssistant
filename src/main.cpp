@@ -1,0 +1,267 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <thread>
+#include <atomic>
+#include <mutex>
+#include <string>
+#include <sstream>
+#include <algorithm>
+#include <chrono>
+#include <cctype>
+#include "imgui.h"
+#include "imgui_impl_win32.h"
+#include "imgui_impl_dx11.h"
+
+#pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "ws2_32.lib")
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+
+struct GameState {
+    std::string map = "Waiting for Dota 2 GSI...";
+    std::string player = "—";
+    int health = -1, maxHealth = -1, mana = -1, maxMana = -1, level = -1;
+    bool connected = false;
+    std::string lastUpdate = "No data received";
+};
+static GameState g_state;
+static std::mutex g_stateMutex;
+static std::atomic<bool> g_running{true};
+
+static ID3D11Device* g_device = nullptr;
+static ID3D11DeviceContext* g_context = nullptr;
+static IDXGISwapChain* g_swapChain = nullptr;
+static ID3D11RenderTargetView* g_rtv = nullptr;
+static HWND g_hwnd = nullptr;
+
+static std::string Lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c){ return (char)std::tolower(c); });
+    return s;
+}
+static std::string JsonString(const std::string& body, const std::string& key) {
+    const std::string needle = "\"" + key + "\"";
+    auto p = body.find(needle);
+    if (p == std::string::npos) return {};
+    p = body.find(':', p + needle.size());
+    if (p == std::string::npos) return {};
+    p = body.find('"', p + 1);
+    if (p == std::string::npos) return {};
+    auto e = body.find('"', p + 1);
+    if (e == std::string::npos) return {};
+    return body.substr(p + 1, e - p - 1);
+}
+static int JsonInt(const std::string& body, const std::string& key, int fallback = -1) {
+    const std::string needle = "\"" + key + "\"";
+    auto p = body.find(needle);
+    if (p == std::string::npos) return fallback;
+    p = body.find(':', p + needle.size());
+    if (p == std::string::npos) return fallback;
+    ++p;
+    while (p < body.size() && std::isspace((unsigned char)body[p])) ++p;
+    try { return std::stoi(body.substr(p)); } catch (...) { return fallback; }
+}
+static void ParseGsi(const std::string& body) {
+    GameState next;
+    next.connected = true;
+    next.map = JsonString(body, "name");
+    next.player = JsonString(body, "name"); // overwritten below if player.name is present
+    // Locate the player object to avoid confusing map.name with player.name.
+    auto pp = body.find("\"player\"");
+    if (pp != std::string::npos) {
+        auto end = body.find('}', pp);
+        if (end != std::string::npos) {
+            auto playerObj = body.substr(pp, end - pp + 1);
+            auto n = JsonString(playerObj, "name");
+            if (!n.empty()) next.player = n;
+            next.health = JsonInt(playerObj, "health");
+            next.maxHealth = JsonInt(playerObj, "max_health");
+            next.mana = JsonInt(playerObj, "mana");
+            next.maxMana = JsonInt(playerObj, "max_mana");
+            next.level = JsonInt(playerObj, "level");
+        }
+    }
+    if (next.map.empty()) next.map = "Dota 2";
+    next.lastUpdate = "Receiving live GSI data";
+    std::lock_guard<std::mutex> lock(g_stateMutex);
+    g_state = std::move(next);
+}
+static void GsiServer() {
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2,2), &wsa) != 0) return;
+    SOCKET server = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (server == INVALID_SOCKET) { WSACleanup(); return; }
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(3000);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int reuse = 1;
+    setsockopt(server, SOL_SOCKET, SO_REUSEADDR, (const char*)&reuse, sizeof(reuse));
+    if (bind(server, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR || listen(server, 8) == SOCKET_ERROR) {
+        closesocket(server); WSACleanup(); return;
+    }
+    while (g_running) {
+        SOCKET client = accept(server, nullptr, nullptr);
+        if (client == INVALID_SOCKET) { if (!g_running) break; continue; }
+        std::string request;
+        char buffer[4096];
+        int n = 0;
+        while ((n = recv(client, buffer, sizeof(buffer), 0)) > 0) {
+            request.append(buffer, buffer + n);
+            if (request.find("\r\n\r\n") != std::string::npos) {
+                auto headerEnd = request.find("\r\n\r\n");
+                auto cl = request.find("Content-Length:");
+                if (cl == std::string::npos) break;
+                cl += 15;
+                while (cl < request.size() && request[cl] == ' ') ++cl;
+                int length = 0;
+                try { length = std::stoi(request.substr(cl)); } catch (...) {}
+                if ((int)request.size() >= (int)headerEnd + 4 + length) break;
+            }
+            if (request.size() > 1024 * 1024) break;
+        }
+        auto split = request.find("\r\n\r\n");
+        if (split != std::string::npos) {
+            auto body = request.substr(split + 4);
+            ParseGsi(body);
+        }
+        const char response[] = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK";
+        send(client, response, (int)sizeof(response)-1, 0);
+        shutdown(client, SD_BOTH);
+        closesocket(client);
+    }
+    closesocket(server);
+    WSACleanup();
+}
+
+static void CreateRenderTarget() {
+    ID3D11Texture2D* backBuffer = nullptr;
+    if (SUCCEEDED(g_swapChain->GetBuffer(0, IID_PPV_ARGS(&backBuffer)))) {
+        g_device->CreateRenderTargetView(backBuffer, nullptr, &g_rtv);
+        backBuffer->Release();
+    }
+}
+static void CleanupRenderTarget() { if (g_rtv) { g_rtv->Release(); g_rtv = nullptr; } }
+static bool CreateDeviceD3D(HWND hwnd) {
+    DXGI_SWAP_CHAIN_DESC sd{};
+    sd.BufferCount = 2;
+    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sd.BufferDesc.RefreshRate.Numerator = 60;
+    sd.BufferDesc.RefreshRate.Denominator = 1;
+    sd.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.OutputWindow = hwnd;
+    sd.SampleDesc.Count = 1;
+    sd.Windowed = TRUE;
+    sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+    UINT flags = 0;
+#if defined(_DEBUG)
+    flags |= D3D11_CREATE_DEVICE_DEBUG;
+#endif
+    D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0 };
+    D3D_FEATURE_LEVEL obtained{};
+    HRESULT hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags,
+        levels, 2, D3D11_SDK_VERSION, &sd, &g_swapChain, &g_device, &obtained, &g_context);
+    if (FAILED(hr)) return false;
+    CreateRenderTarget();
+    return g_rtv != nullptr;
+}
+static void CleanupDeviceD3D() {
+    CleanupRenderTarget();
+    if (g_swapChain) { g_swapChain->Release(); g_swapChain = nullptr; }
+    if (g_context) { g_context->Release(); g_context = nullptr; }
+    if (g_device) { g_device->Release(); g_device = nullptr; }
+}
+static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam)) return 1;
+    switch (msg) {
+    case WM_SIZE:
+        if (g_device && wParam != SIZE_MINIMIZED) {
+            CleanupRenderTarget();
+            g_swapChain->ResizeBuffers(0, (UINT)LOWORD(lParam), (UINT)HIWORD(lParam), DXGI_FORMAT_UNKNOWN, 0);
+            CreateRenderTarget();
+        }
+        return 0;
+    case WM_DESTROY: PostQuitMessage(0); return 0;
+    }
+    return DefWindowProcW(hWnd, msg, wParam, lParam);
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    std::thread gsi(GsiServer);
+    WNDCLASSEXW wc{ sizeof(wc), CS_CLASSDC, WndProc, 0, 0, instance, nullptr, nullptr, nullptr, nullptr,
+                    L"ArmletAssistantOverlay", nullptr };
+    RegisterClassExW(&wc);
+    // Color-key transparency: the black clear color is transparent. This is a separate overlay window,
+    // not injected into Dota 2 and does not read or modify the game's process memory.
+    g_hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW,
+        wc.lpszClassName, L"Armlet Assistant DX11", WS_POPUP,
+        40, 40, 420, 260, nullptr, nullptr, wc.hInstance, nullptr);
+    SetLayeredWindowAttributes(g_hwnd, RGB(0,0,0), 0, LWA_COLORKEY);
+    if (!CreateDeviceD3D(g_hwnd)) {
+        CleanupDeviceD3D(); DestroyWindow(g_hwnd); g_running = false;
+        closesocket(INVALID_SOCKET); if (gsi.joinable()) gsi.detach(); return 1;
+    }
+    ShowWindow(g_hwnd, SW_SHOWDEFAULT);
+    UpdateWindow(g_hwnd);
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGui::StyleColorsDark();
+    ImGui::GetIO().IniFilename = nullptr;
+    ImGui::GetStyle().Colors[ImGuiCol_WindowBg] = ImVec4(0.035f, 0.055f, 0.08f, 0.94f);
+    ImGui_ImplWin32_Init(g_hwnd);
+    ImGui_ImplDX11_Init(g_device, g_context);
+
+    bool show = true;
+    MSG msg{};
+    while (msg.message != WM_QUIT) {
+        while (PeekMessageW(&msg, nullptr, 0U, 0U, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+        if (GetAsyncKeyState(VK_F7) & 1) {
+            show = !show;
+            ShowWindow(g_hwnd, show ? SW_SHOW : SW_HIDE);
+        }
+        if (!show) { Sleep(10); continue; }
+
+        ImGui_ImplDX11_NewFrame();
+        ImGui_ImplWin32_NewFrame();
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0,0), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(410,250), ImGuiCond_Always);
+        ImGui::Begin("ARMLET ASSISTANT  |  DX11", nullptr,
+            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+        GameState s;
+        { std::lock_guard<std::mutex> lock(g_stateMutex); s = g_state; }
+        ImGui::TextColored(ImVec4(0.35f,0.85f,0.55f,1), "%s", s.connected ? "GSI CONNECTED" : "WAITING FOR GSI");
+        ImGui::Separator();
+        ImGui::Text("Player: %s", s.player.c_str());
+        ImGui::Text("Map: %s", s.map.c_str());
+        if (s.health >= 0 && s.maxHealth > 0) {
+            ImGui::Text("HP: %d / %d", s.health, s.maxHealth);
+            ImGui::ProgressBar((float)s.health / (float)s.maxHealth, ImVec2(-1,0));
+        } else ImGui::TextDisabled("HP: waiting for player data");
+        if (s.mana >= 0 && s.maxMana > 0) ImGui::Text("Mana: %d / %d", s.mana, s.maxMana);
+        if (s.level >= 0) ImGui::Text("Level: %d", s.level);
+        ImGui::Separator();
+        ImGui::TextDisabled("F7: hide/show overlay   |   GSI: 127.0.0.1:3000");
+        ImGui::TextWrapped("This overlay displays only data supplied by Dota GSI. It does not reveal fog-of-war-hidden units or wards.");
+        ImGui::End();
+        ImGui::Render();
+        const float clear[4] = {0,0,0,1};
+        g_context->OMSetRenderTargets(1, &g_rtv, nullptr);
+        g_context->ClearRenderTargetView(g_rtv, clear);
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        g_swapChain->Present(1, 0);
+    }
+
+    g_running = false;
+    ImGui_ImplDX11_Shutdown(); ImGui_ImplWin32_Shutdown(); ImGui::DestroyContext();
+    CleanupDeviceD3D(); DestroyWindow(g_hwnd); UnregisterClassW(wc.lpszClassName, instance);
+    // accept() may be blocked; closing the listener is handled by process shutdown.
+    if (gsi.joinable()) gsi.detach();
+    return 0;
+}

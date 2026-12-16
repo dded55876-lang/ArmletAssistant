@@ -1,0 +1,52 @@
+﻿# Post-install configuration. The application is already compiled and bundled.
+$ErrorActionPreference = "Stop"
+$InstallRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Exe = Join-Path $InstallRoot "ArmletAssistant.exe"
+$Watcher = Join-Path $InstallRoot "DotaAutoLauncher.ps1"
+$Config = Join-Path $InstallRoot "gamestate_integration_armletassistant.cfg"
+$TaskName = "ArmletAssistant-Dota-AutoLaunch"
+
+function Find-DotaFolder {
+    $roots = @()
+    foreach ($rp in @("HKCU:\Software\Valve\Steam","HKLM:\SOFTWARE\WOW6432Node\Valve\Steam","HKLM:\SOFTWARE\Valve\Steam")) {
+        if (Test-Path $rp) {
+            $p = Get-ItemProperty $rp -ErrorAction SilentlyContinue
+            foreach ($v in @($p.SteamPath,$p.InstallPath)) { if ($v -and (Test-Path $v)) { $roots += ($v -replace '/','\') } }
+        }
+    }
+    $roots += @("${env:ProgramFiles(x86)}\Steam","$env:ProgramFiles\Steam")
+    $roots = @($roots | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique)
+    foreach ($steam in @($roots)) {
+        $vdf = Join-Path $steam "steamapps\libraryfolders.vdf"
+        if (Test-Path $vdf) {
+            $content = Get-Content $vdf -Raw
+            foreach ($m in [regex]::Matches($content,'"path"\s*"([^"]+)"')) {
+                $p = $m.Groups[1].Value -replace '\\\\','\'
+                if (Test-Path $p) { $roots += $p }
+            }
+        }
+    }
+    foreach ($r in ($roots | Select-Object -Unique)) {
+        $candidate = Join-Path $r "steamapps\common\dota 2 beta\game\dota"
+        if (Test-Path $candidate) { return $candidate }
+    }
+    return $null
+}
+if (!(Test-Path $Exe)) { throw "ArmletAssistant.exe is missing from $InstallRoot" }
+if (!(Test-Path $Watcher) -or !(Test-Path $Config)) { throw "Installer files are incomplete." }
+
+$dota = Find-DotaFolder
+if ($dota) {
+    $gsi = Join-Path $dota "cfg\gamestate_integration"
+    New-Item -ItemType Directory -Force -Path $gsi | Out-Null
+    Copy-Item -LiteralPath $Config -Destination (Join-Path $gsi "gamestate_integration_armletassistant.cfg") -Force
+} else {
+    Write-Warning "Dota 2 was not found in Steam libraries. GSI config is kept in the app folder."
+}
+
+$ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+$action = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Watcher`""
+$trigger = New-ScheduledTaskTrigger -AtLogOn
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description "Starts Armlet Assistant when Dota 2 launches." -Force | Out-Null
+Write-Host "Armlet Assistant setup completed." -ForegroundColor Green
