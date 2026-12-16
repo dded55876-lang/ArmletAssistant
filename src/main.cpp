@@ -27,6 +27,7 @@ struct GameState {
     std::string map = "Waiting for Dota 2 GSI...";
     std::string player = "—";
     int health = -1, maxHealth = -1, mana = -1, maxMana = -1, level = -1;
+    int gameTime = -1;
     bool connected = false;
     std::string lastUpdate = "No data received";
 };
@@ -34,6 +35,9 @@ static GameState g_state;
 static std::mutex g_stateMutex;
 static std::atomic<bool> g_running{true};
 static bool g_autoWithDota = true;
+static bool g_wisdomAlerts = true;
+static int g_lastWisdomMark = -1;
+static std::chrono::steady_clock::time_point g_wisdomNoticeUntil{};
 
 static std::wstring AppConfigPath() {
     wchar_t path[MAX_PATH]{};
@@ -85,6 +89,7 @@ static void ParseGsi(const std::string& body) {
     GameState next;
     next.connected = true;
     next.map = JsonString(body, "name");
+    next.gameTime = JsonInt(body, "game_time", -1);
     next.player = JsonString(body, "name"); // overwritten below if player.name is present
     // Locate the player object to avoid confusing map.name with player.name.
     auto pp = body.find("\"player\"");
@@ -104,6 +109,18 @@ static void ParseGsi(const std::string& body) {
     if (next.map.empty()) next.map = "Dota 2";
     next.lastUpdate = "Receiving live GSI data";
     std::lock_guard<std::mutex> lock(g_stateMutex);
+    if (next.gameTime >= 0 && g_state.gameTime >= 0 && next.gameTime < g_state.gameTime) {
+        g_lastWisdomMark = -1;
+    }
+    if (g_wisdomAlerts && next.gameTime >= 420 && g_state.gameTime >= 0 && next.gameTime >= g_state.gameTime) {
+        const int mark = (next.gameTime / 420) * 420;
+        if (mark > g_lastWisdomMark && g_state.gameTime < mark && next.gameTime >= mark) {
+            g_lastWisdomMark = mark;
+            g_wisdomNoticeUntil = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+            Beep(1100, 180);
+            Beep(1450, 220);
+        }
+    }
     g_state = std::move(next);
 }
 static void GsiServer() {
@@ -251,6 +268,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(g_device, g_context);
 
+    LoadAppSettings();
     bool show = true;
     MSG msg{};
     while (msg.message != WM_QUIT) {
@@ -265,7 +283,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
         ImGui::SetNextWindowPos(ImVec2(0,0), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(460,330), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(460,390), ImGuiCond_Always);
         ImGui::Begin("ARMLET ASSISTANT", nullptr,
             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
         GameState s;
@@ -281,6 +299,23 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::SameLine(ImGui::GetWindowWidth() - 105.0f);
         if (s.level >= 0) ImGui::TextColored(ImVec4(0.48f,0.75f,1.0f,1), "LEVEL %d", s.level);
         ImGui::TextDisabled("%s", s.map.c_str());
+        if (s.gameTime >= 0) {
+            const int nextMark = ((s.gameTime / 420) + 1) * 420;
+            const int remaining = nextMark - s.gameTime;
+            ImGui::Text("GAME TIME  %02d:%02d", s.gameTime / 60, s.gameTime % 60);
+            ImGui::TextColored(ImVec4(0.55f,0.82f,1.0f,1), "Shrine of Wisdom: %02d:%02d remaining", remaining / 60, remaining % 60);
+        } else {
+            ImGui::TextDisabled("Game clock: waiting for GSI map data");
+        }
+        if (std::chrono::steady_clock::now() < g_wisdomNoticeUntil) {
+            ImGui::Spacing();
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.18f,0.29f,0.13f,0.98f));
+            ImGui::BeginChild("wisdom_alert", ImVec2(0,48), true);
+            ImGui::TextColored(ImVec4(0.78f,1.0f,0.52f,1), "WISDOM SHRINE — CHECK NOW!");
+            ImGui::TextDisabled("Scheduled activation. Enemy contest can delay it.");
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+        }
         ImGui::EndChild();
         ImGui::Spacing();
         ImGui::Text("VITALS");
@@ -299,6 +334,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::Separator();
         ImGui::Text("PREFERENCES");
         if (ImGui::Checkbox("Auto launch and close with Dota 2", &g_autoWithDota)) SaveAppSettings();
+        ImGui::Checkbox("Wisdom Shrine alerts (sound + overlay)", &g_wisdomAlerts);
         ImGui::TextDisabled("F7  Hide / show     |     GSI  127.0.0.1:3000");
         ImGui::End();
         ImGui::Render();
