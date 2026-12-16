@@ -91,9 +91,9 @@ inline bool HttpGet(const std::wstring& path, std::string& output) {
 }
 inline std::vector<HeroStat> ParseMeta(const std::string& html) {
     std::vector<HeroStat> result;
-    const std::regex rowRe(R"(<tr[^>]*>([\s\S]*?)</tr>)", std::regex_constants::icase);
-    const std::regex heroRe(R"(<a[^>]*href="/heroes/([^"]+)"[^>]*>([\s\S]*?)</a>)", std::regex_constants::icase);
-    const std::regex pctRe(R"(([0-9]+(?:\.[0-9]+)?)%)");
+    const std::regex rowRe(R"rx(<tr[^>]*>([\s\S]*?)</tr>)rx", std::regex_constants::icase);
+    const std::regex heroRe(R"rx(<a[^>]*href="/heroes/([^"]+)"[^>]*>([\s\S]*?)</a>)rx", std::regex_constants::icase);
+    const std::regex pctRe(R"rx(([0-9]+(?:\.[0-9]+)?)%)rx");
     for (std::sregex_iterator it(html.begin(), html.end(), rowRe), end; it != end; ++it) {
         const std::string row = (*it)[1].str();
         std::smatch hero;
@@ -118,9 +118,9 @@ inline std::vector<CounterStat> ParseWorstVersus(const std::string& html) {
     if (section == std::string::npos) return result;
     const auto endSection = html.find("Last Updated", section);
     const std::string part = html.substr(section, endSection == std::string::npos ? std::string::npos : endSection - section);
-    const std::regex rowRe(R"(<tr[^>]*>([\s\S]*?)</tr>)", std::regex_constants::icase);
-    const std::regex heroRe(R"(<a[^>]*href="/heroes/([^"]+)"[^>]*>([\s\S]*?)</a>)", std::regex_constants::icase);
-    const std::regex pctRe(R"(([0-9]+(?:\.[0-9]+)?)%)");
+    const std::regex rowRe(R"rx(<tr[^>]*>([\s\S]*?)</tr>)rx", std::regex_constants::icase);
+    const std::regex heroRe(R"rx(<a[^>]*href="/heroes/([^"]+)"[^>]*>([\s\S]*?)</a>)rx", std::regex_constants::icase);
+    const std::regex pctRe(R"rx(([0-9]+(?:\.[0-9]+)?)%)rx");
     for (std::sregex_iterator it(part.begin(), part.end(), rowRe), end; it != end; ++it) {
         const std::string row = (*it)[1].str();
         std::smatch hero;
