@@ -196,7 +196,24 @@ static void ParseGsi(const std::string& body) {
             next.mana = JsonInt(playerObj, "mana");
             next.maxMana = JsonInt(playerObj, "max_mana");
             next.level = JsonInt(playerObj, "level");
+            next.gold = JsonInt(playerObj, "gold");
+            next.gpm = JsonInt(playerObj, "gold_per_min");
+            next.xpm = JsonInt(playerObj, "xp_per_min");
         }
+    }
+    // GSI has no authoritative net-worth field; estimate current gold + known item costs.
+    const std::string itemsObj = JsonObject(body, "items");
+    if (!itemsObj.empty() && next.gold >= 0) {
+        int itemValue = 0;
+        const std::regex itemNameRe(R"rx("name"\s*:\s*"([^"]+)")rx");
+        for (std::sregex_iterator it(itemsObj.begin(), itemsObj.end(), itemNameRe), end; it != end; ++it) {
+            const std::string itemName = (*it)[1].str();
+            if (itemName.empty() || itemName == "empty") continue;
+            const int cost = ItemApproxCost(itemName);
+            if (cost >= 0) itemValue += cost;
+            else ++next.unknownItemCount;
+        }
+        next.estimatedNetWorth = next.gold + itemValue;
     }
     if (next.map.empty()) next.map = "Dota 2";
     next.lastUpdate = "Receiving live GSI data";
@@ -487,6 +504,26 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::TextWrapped("Enter visible enemy picks and analyze. Recommendations use each enemy hero's Dotabuff 'Worst Versus' matchup table; this is statistical guidance, not a guaranteed counter.");
         }
         ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Text("PLAYER ECONOMY  /  DOTA PLUS STYLE");
+        ImGui::BeginChild("economy_card", ImVec2(0, 86), true);
+        if (s.estimatedNetWorth >= 0)
+            ImGui::TextColored(ImVec4(0.95f,0.79f,0.35f,1), "EST. NET WORTH  %d", s.estimatedNetWorth);
+        else ImGui::TextDisabled("EST. NET WORTH  Waiting for GSI item data");
+        ImGui::SameLine(ImGui::GetWindowWidth() - 135.0f);
+        if (s.gold >= 0) ImGui::Text("Gold: %d", s.gold);
+        ImGui::Columns(2, "economy_cols", false);
+        if (s.gpm >= 0) ImGui::Text("GPM  %d", s.gpm);
+        else ImGui::TextDisabled("GPM  —");
+        ImGui::NextColumn();
+        if (s.xpm >= 0) ImGui::Text("XPM / OPM  %d", s.xpm);
+        else ImGui::TextDisabled("XPM / OPM  —");
+        ImGui::Columns(1);
+        if (s.unknownItemCount > 0)
+            ImGui::TextDisabled("Estimate excludes %d unknown item(s).", s.unknownItemCount);
+        else
+            ImGui::TextDisabled("Net worth estimate = current gold + known item costs.");
+        ImGui::EndChild();
         ImGui::Text("VITALS");
         if (s.health >= 0 && s.maxHealth > 0) {
             ImGui::TextColored(ImVec4(0.98f,0.43f,0.47f,1), "HP   %d / %d", s.health, s.maxHealth);
