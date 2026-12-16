@@ -36,6 +36,12 @@ static std::mutex g_stateMutex;
 static std::atomic<bool> g_running{true};
 static bool g_autoWithDota = true;
 static bool g_wisdomAlerts = true;
+static int g_theme = 0;
+static float g_uiScale = 1.0f;
+static float g_uiOpacity = 1.0f;
+static int g_windowX = 40;
+static int g_windowY = 40;
+static bool g_showArmletCoach = true;
 static int g_lastWisdomMark = -1;
 static std::chrono::steady_clock::time_point g_wisdomNoticeUntil{};
 
@@ -47,10 +53,27 @@ static std::wstring AppConfigPath() {
     return (slash == std::wstring::npos ? std::wstring(L".\\") : full.substr(0, slash + 1)) + L"ArmletAssistant.ini";
 }
 static void LoadAppSettings() {
-    g_autoWithDota = GetPrivateProfileIntW(L"Automation", L"AutoWithDota", 1, AppConfigPath().c_str()) != 0;
+    const auto path = AppConfigPath();
+    g_autoWithDota = GetPrivateProfileIntW(L"Automation", L"AutoWithDota", 1, path.c_str()) != 0;
+    g_wisdomAlerts = GetPrivateProfileIntW(L"Features", L"WisdomAlerts", 1, path.c_str()) != 0;
+    g_showArmletCoach = GetPrivateProfileIntW(L"Features", L"ArmletCoach", 1, path.c_str()) != 0;
+    g_theme = (std::max)(0, (std::min)(2, GetPrivateProfileIntW(L"Appearance", L"Theme", 0, path.c_str())));
+    g_uiScale = (std::max)(0.80f, (std::min)(1.25f, (float)GetPrivateProfileIntW(L"Appearance", L"ScalePercent", 100, path.c_str()) / 100.0f));
+    g_uiOpacity = (std::max)(0.55f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"OpacityPercent", 100, path.c_str()) / 100.0f));
+    g_windowX = GetPrivateProfileIntW(L"Appearance", L"WindowX", 40, path.c_str());
+    g_windowY = GetPrivateProfileIntW(L"Appearance", L"WindowY", 40, path.c_str());
 }
 static void SaveAppSettings() {
-    WritePrivateProfileStringW(L"Automation", L"AutoWithDota", g_autoWithDota ? L"1" : L"0", AppConfigPath().c_str());
+    const auto path = AppConfigPath();
+    WritePrivateProfileStringW(L"Automation", L"AutoWithDota", g_autoWithDota ? L"1" : L"0", path.c_str());
+    WritePrivateProfileStringW(L"Features", L"WisdomAlerts", g_wisdomAlerts ? L"1" : L"0", path.c_str());
+    WritePrivateProfileStringW(L"Features", L"ArmletCoach", g_showArmletCoach ? L"1" : L"0", path.c_str());
+    wchar_t value[32]{};
+    _snwprintf_s(value, _TRUNCATE, L"%d", g_theme); WritePrivateProfileStringW(L"Appearance", L"Theme", value, path.c_str());
+    _snwprintf_s(value, _TRUNCATE, L"%d", (int)(g_uiScale * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"ScalePercent", value, path.c_str());
+    _snwprintf_s(value, _TRUNCATE, L"%d", (int)(g_uiOpacity * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"OpacityPercent", value, path.c_str());
+    _snwprintf_s(value, _TRUNCATE, L"%d", g_windowX); WritePrivateProfileStringW(L"Appearance", L"WindowX", value, path.c_str());
+    _snwprintf_s(value, _TRUNCATE, L"%d", g_windowY); WritePrivateProfileStringW(L"Appearance", L"WindowY", value, path.c_str());
 }
 
 static ID3D11Device* g_device = nullptr;
@@ -282,10 +305,36 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
-        ImGui::SetNextWindowPos(ImVec2(0,0), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(460,390), ImGuiCond_Always);
-        ImGui::Begin("ARMLET ASSISTANT", nullptr,
-            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+        ImGui::SetNextWindowPos(ImVec2((float)g_windowX, (float)g_windowY), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(460.0f * g_uiScale, 470.0f * g_uiScale), ImGuiCond_Always);
+        ImGui::GetIO().FontGlobalScale = g_uiScale;
+        ImGuiStyle& liveStyle = ImGui::GetStyle();
+        liveStyle.Alpha = g_uiOpacity;
+        ImVec4* liveColors = liveStyle.Colors;
+        if (g_theme == 1) {
+            liveColors[ImGuiCol_WindowBg] = ImVec4(0.055f,0.035f,0.085f,0.97f);
+            liveColors[ImGuiCol_ChildBg] = ImVec4(0.10f,0.065f,0.15f,0.92f);
+            liveColors[ImGuiCol_Button] = ImVec4(0.28f,0.14f,0.40f,1);
+            liveColors[ImGuiCol_ButtonHovered] = ImVec4(0.40f,0.20f,0.56f,1);
+            liveColors[ImGuiCol_CheckMark] = ImVec4(0.78f,0.48f,1.0f,1);
+        } else if (g_theme == 2) {
+            liveColors[ImGuiCol_WindowBg] = ImVec4(0.055f,0.065f,0.07f,0.97f);
+            liveColors[ImGuiCol_ChildBg] = ImVec4(0.085f,0.10f,0.11f,0.92f);
+            liveColors[ImGuiCol_Button] = ImVec4(0.22f,0.25f,0.27f,1);
+            liveColors[ImGuiCol_ButtonHovered] = ImVec4(0.32f,0.37f,0.39f,1);
+            liveColors[ImGuiCol_CheckMark] = ImVec4(0.80f,0.85f,0.88f,1);
+        } else {
+            liveColors[ImGuiCol_WindowBg] = ImVec4(0.035f,0.047f,0.075f,0.97f);
+            liveColors[ImGuiCol_ChildBg] = ImVec4(0.065f,0.082f,0.12f,0.92f);
+            liveColors[ImGuiCol_Button] = ImVec4(0.12f,0.28f,0.29f,1);
+            liveColors[ImGuiCol_ButtonHovered] = ImVec4(0.16f,0.40f,0.38f,1);
+            liveColors[ImGuiCol_CheckMark] = ImVec4(0.30f,0.82f,0.67f,1);
+        }
+        ImGui::Begin("ARMLET ASSISTANT", nullptr, ImGuiWindowFlags_NoCollapse);
+        if (ImGui::IsWindowMoved()) {
+            const ImVec2 p = ImGui::GetWindowPos();
+            g_windowX = (int)p.x; g_windowY = (int)p.y;
+        }
         GameState s;
         { std::lock_guard<std::mutex> lock(g_stateMutex); s = g_state; }
         ImGui::TextDisabled("DOTA 2 COMPANION  /  LIVE STATUS");
@@ -332,9 +381,23 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::PopStyleColor();
         } else ImGui::TextDisabled("MANA Waiting for player data");
         ImGui::Separator();
-        ImGui::Text("PREFERENCES");
+        ImGui::Separator();
+        ImGui::Text("CUSTOMIZATION");
+        const char* themes[] = { "Teal", "Purple", "Graphite" };
+        if (ImGui::Combo("Color theme", &g_theme, themes, IM_ARRAYSIZE(themes))) SaveAppSettings();
+        if (ImGui::SliderFloat("UI scale", &g_uiScale, 0.80f, 1.25f, "%.0f%%")) SaveAppSettings();
+        if (ImGui::SliderFloat("Window opacity", &g_uiOpacity, 0.55f, 1.0f, "%.0f%%")) SaveAppSettings();
+        if (ImGui::IsWindowFocused() && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) SaveAppSettings();
+        ImGui::Separator();
+        ImGui::Text("FEATURES");
         if (ImGui::Checkbox("Auto launch and close with Dota 2", &g_autoWithDota)) SaveAppSettings();
-        ImGui::Checkbox("Wisdom Shrine alerts (sound + overlay)", &g_wisdomAlerts);
+        if (ImGui::Checkbox("Wisdom Shrine alerts (sound + overlay)", &g_wisdomAlerts)) SaveAppSettings();
+        if (ImGui::Checkbox("Armlet practice coach (visual hints)", &g_showArmletCoach)) SaveAppSettings();
+        if (g_showArmletCoach) {
+            ImGui::TextDisabled("ARMLET COACH  /  VISUAL ONLY");
+            ImGui::BulletText("Track your own toggle rhythm manually.");
+            ImGui::BulletText("No game input automation or hidden game-state access.");
+        }
         ImGui::TextDisabled("F7  Hide / show     |     GSI  127.0.0.1:3000");
         ImGui::End();
         ImGui::Render();
