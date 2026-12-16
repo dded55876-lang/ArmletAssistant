@@ -300,7 +300,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui_ImplDX11_Init(g_device, g_context);
 
     LoadAppSettings();
-    std::thread([] { dotabuff::RefreshMeta(); }).detach();
+    std::thread([] { while (g_running) { dotabuff::RefreshMeta(); for (int i = 0; i < 1800 && g_running; ++i) Sleep(1000); } }).detach();
     bool show = true;
     MSG msg{};
     while (msg.message != WM_QUIT) {
