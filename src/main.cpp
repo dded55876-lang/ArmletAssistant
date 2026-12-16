@@ -39,8 +39,6 @@ static bool g_wisdomAlerts = true;
 static int g_theme = 0;
 static float g_uiScale = 1.0f;
 static float g_uiOpacity = 1.0f;
-static int g_windowX = 40;
-static int g_windowY = 40;
 static bool g_showArmletCoach = true;
 static int g_lastWisdomMark = -1;
 static std::chrono::steady_clock::time_point g_wisdomNoticeUntil{};
@@ -60,8 +58,6 @@ static void LoadAppSettings() {
     g_theme = (std::max)(0, (std::min)(2, GetPrivateProfileIntW(L"Appearance", L"Theme", 0, path.c_str())));
     g_uiScale = (std::max)(0.80f, (std::min)(1.25f, (float)GetPrivateProfileIntW(L"Appearance", L"ScalePercent", 100, path.c_str()) / 100.0f));
     g_uiOpacity = (std::max)(0.55f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"OpacityPercent", 100, path.c_str()) / 100.0f));
-    g_windowX = GetPrivateProfileIntW(L"Appearance", L"WindowX", 40, path.c_str());
-    g_windowY = GetPrivateProfileIntW(L"Appearance", L"WindowY", 40, path.c_str());
 }
 static void SaveAppSettings() {
     const auto path = AppConfigPath();
@@ -72,8 +68,6 @@ static void SaveAppSettings() {
     _snwprintf_s(value, _TRUNCATE, L"%d", g_theme); WritePrivateProfileStringW(L"Appearance", L"Theme", value, path.c_str());
     _snwprintf_s(value, _TRUNCATE, L"%d", (int)(g_uiScale * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"ScalePercent", value, path.c_str());
     _snwprintf_s(value, _TRUNCATE, L"%d", (int)(g_uiOpacity * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"OpacityPercent", value, path.c_str());
-    _snwprintf_s(value, _TRUNCATE, L"%d", g_windowX); WritePrivateProfileStringW(L"Appearance", L"WindowX", value, path.c_str());
-    _snwprintf_s(value, _TRUNCATE, L"%d", g_windowY); WritePrivateProfileStringW(L"Appearance", L"WindowY", value, path.c_str());
 }
 
 static ID3D11Device* g_device = nullptr;
@@ -256,7 +250,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     // not injected into Dota 2 and does not read or modify the game's process memory.
     g_hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
         wc.lpszClassName, L"Armlet Assistant DX11", WS_POPUP,
-        40, 40, 480, 430, nullptr, nullptr, wc.hInstance, nullptr);
+        40, 40, 480, 540, nullptr, nullptr, wc.hInstance, nullptr);
     SetLayeredWindowAttributes(g_hwnd, RGB(0,0,0), 0, LWA_COLORKEY);
     if (!CreateDeviceD3D(g_hwnd)) {
         CleanupDeviceD3D(); DestroyWindow(g_hwnd); g_running = false;
@@ -305,8 +299,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
-        ImGui::SetNextWindowPos(ImVec2((float)g_windowX, (float)g_windowY), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(460.0f * g_uiScale, 470.0f * g_uiScale), ImGuiCond_Always);
+        ImGui::SetNextWindowPos(ImVec2(0,0), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(460.0f, 500.0f), ImGuiCond_Always);
         ImGui::GetIO().FontGlobalScale = g_uiScale;
         ImGuiStyle& liveStyle = ImGui::GetStyle();
         liveStyle.Alpha = g_uiOpacity;
@@ -331,10 +325,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             liveColors[ImGuiCol_CheckMark] = ImVec4(0.30f,0.82f,0.67f,1);
         }
         ImGui::Begin("ARMLET ASSISTANT", nullptr, ImGuiWindowFlags_NoCollapse);
-        if (ImGui::IsWindowMoved()) {
-            const ImVec2 p = ImGui::GetWindowPos();
-            g_windowX = (int)p.x; g_windowY = (int)p.y;
-        }
         GameState s;
         { std::lock_guard<std::mutex> lock(g_stateMutex); s = g_state; }
         ImGui::TextDisabled("DOTA 2 COMPANION  /  LIVE STATUS");
