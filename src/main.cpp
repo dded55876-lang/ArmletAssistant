@@ -396,11 +396,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::TextDisabled("ARMLET COACH  /  MANUAL TRAINING");
             ImGui::Text("HP hint threshold");
             if (ImGui::SliderInt("Warn below HP", &g_armletHpThreshold, 100, 1000)) SaveAppSettings();
-            if (s.health >= 0 && s.health <= g_armletHpThreshold) {
+            if (armlet_coach::EvaluateHealth(s.health, g_armletHpThreshold) == armlet_coach::HealthAdvice::Low) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f,0.62f,0.30f,1));
                 ImGui::TextWrapped("LOW HP: review your Armlet timing and make the decision manually.");
                 ImGui::PopStyleColor();
-            } else if (s.health > g_armletHpThreshold) {
+            } else if (armlet_coach::EvaluateHealth(s.health, g_armletHpThreshold) == armlet_coach::HealthAdvice::Normal) {
                 ImGui::TextColored(ImVec4(0.40f,0.82f,0.63f,1), "HP above your reminder threshold.");
             } else {
                 ImGui::TextDisabled("HP hint appears when GSI player HP is available.");
