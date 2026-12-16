@@ -33,6 +33,21 @@ struct GameState {
 static GameState g_state;
 static std::mutex g_stateMutex;
 static std::atomic<bool> g_running{true};
+static bool g_autoWithDota = true;
+
+static std::wstring AppConfigPath() {
+    wchar_t path[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    std::wstring full(path);
+    const auto slash = full.find_last_of(L"\\/");
+    return (slash == std::wstring::npos ? std::wstring(L".\\") : full.substr(0, slash + 1)) + L"ArmletAssistant.ini";
+}
+static void LoadAppSettings() {
+    g_autoWithDota = GetPrivateProfileIntW(L"Automation", L"AutoWithDota", 1, AppConfigPath().c_str()) != 0;
+}
+static void SaveAppSettings() {
+    WritePrivateProfileStringW(L"Automation", L"AutoWithDota", g_autoWithDota ? L"1" : L"0", AppConfigPath().c_str());
+}
 
 static ID3D11Device* g_device = nullptr;
 static ID3D11DeviceContext* g_context = nullptr;
@@ -199,7 +214,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     RegisterClassExW(&wc);
     // Color-key transparency: the black clear color is transparent. This is a separate overlay window,
     // not injected into Dota 2 and does not read or modify the game's process memory.
-    g_hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW,
+    g_hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
         wc.lpszClassName, L"Armlet Assistant DX11", WS_POPUP,
         40, 40, 420, 260, nullptr, nullptr, wc.hInstance, nullptr);
     SetLayeredWindowAttributes(g_hwnd, RGB(0,0,0), 0, LWA_COLORKEY);
@@ -247,7 +262,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         if (s.mana >= 0 && s.maxMana > 0) ImGui::Text("Mana: %d / %d", s.mana, s.maxMana);
         if (s.level >= 0) ImGui::Text("Level: %d", s.level);
         ImGui::Separator();
-        ImGui::TextDisabled("F7: hide/show overlay   |   GSI: 127.0.0.1:3000");
+        if (ImGui::Checkbox("Auto launch/close with Dota 2", &g_autoWithDota)) SaveAppSettings();\n        ImGui::TextDisabled("F7: hide/show overlay   |   GSI: 127.0.0.1:3000");
         ImGui::TextWrapped("This overlay displays only data supplied by Dota GSI. It does not reveal fog-of-war-hidden units or wards.");
         ImGui::End();
         ImGui::Render();
