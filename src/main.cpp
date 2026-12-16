@@ -17,16 +17,19 @@
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
 #include "armlet_coach.h"
+#include "dotabuff_meta.h"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "winhttp.lib")
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
 struct GameState {
     std::string map = "Waiting for Dota 2 GSI...";
     std::string player = "—";
+    std::string team = "";
     int health = -1, maxHealth = -1, mana = -1, maxMana = -1, level = -1;
     int gameTime = -1;
     bool connected = false;
@@ -47,6 +50,7 @@ static bool g_armletManualOn = false;
 static armlet_coach::RhythmTimer g_armletRhythmTimer;
 static int g_lastWisdomMark = -1;
 static std::chrono::steady_clock::time_point g_wisdomNoticeUntil{};
+static char g_enemyDraft[256] = "";
 
 static std::wstring AppConfigPath() {
     wchar_t path[MAX_PATH]{};
@@ -125,6 +129,7 @@ static void ParseGsi(const std::string& body) {
             auto playerObj = body.substr(pp, end - pp + 1);
             auto n = JsonString(playerObj, "name");
             if (!n.empty()) next.player = n;
+            next.team = Lower(JsonString(playerObj, "team"));
             next.health = JsonInt(playerObj, "health");
             next.maxHealth = JsonInt(playerObj, "max_health");
             next.mana = JsonInt(playerObj, "mana");
@@ -295,6 +300,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui_ImplDX11_Init(g_device, g_context);
 
     LoadAppSettings();
+    std::thread([] { dotabuff::RefreshMeta(); }).detach();
     bool show = true;
     MSG msg{};
     while (msg.message != WM_QUIT) {
@@ -347,6 +353,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::SameLine(ImGui::GetWindowWidth() - 105.0f);
         if (s.level >= 0) ImGui::TextColored(ImVec4(0.48f,0.75f,1.0f,1), "LEVEL %d", s.level);
         ImGui::TextDisabled("%s", s.map.c_str());
+        if (s.team == "radiant" || s.team == "dire") {
+            const char* enemyTeam = s.team == "radiant" ? "DIRE" : "RADIANT";
+            ImGui::TextColored(ImVec4(0.38f,0.82f,0.68f,1), "YOUR TEAM: %s", s.team == "radiant" ? "RADIANT" : "DIRE");
+            ImGui::SameLine();
+            ImGui::TextDisabled("| ENEMY: %s", enemyTeam);
+        } else ImGui::TextDisabled("Team: waiting for GSI player.team");
         if (s.gameTime >= 0) {
             const int nextMark = ((s.gameTime / 420) + 1) * 420;
             const int remaining = nextMark - s.gameTime;
@@ -365,6 +377,54 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::PopStyleColor();
         }
         ImGui::EndChild();
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Text("CURRENT META  /  DOTABUFF");
+        auto meta = dotabuff::GetSnapshot();
+        const std::string metaLine = meta.status + (meta.updated.empty() ? "" : "  |  updated " + meta.updated);
+        ImGui::TextDisabled("%s", metaLine.c_str());
+        if (ImGui::Button("REFRESH META", ImVec2(130, 27)) && !meta.loading) {
+            std::thread([] { dotabuff::RefreshMeta(); }).detach();
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("Top heroes by win rate");
+        if (meta.meta.empty()) {
+            ImGui::TextWrapped("Meta data will appear after Dotabuff responds. The app does not use a stale built-in tier list.");
+        } else {
+            const int count = (std::min)(5, (int)meta.meta.size());
+            for (int i = 0; i < count; ++i) {
+                const auto& h = meta.meta[i];
+                ImGui::BulletText("%s  |  WR %.2f%%  |  Pick %.2f%%", h.name.c_str(), h.winRate, h.pickRate);
+            }
+        }
+        ImGui::Separator();
+        ImGui::Text("DRAFT COUNTER ADVISOR");
+        if (s.team == "radiant" || s.team == "dire") {
+            ImGui::TextDisabled("Detected side: %s. Enemy side: %s",
+                s.team == "radiant" ? "Radiant" : "Dire",
+                s.team == "radiant" ? "Dire" : "Radiant");
+        } else {
+            ImGui::TextDisabled("Side is not known yet; waiting for GSI.");
+        }
+        ImGui::TextDisabled("Enemy heroes, comma-separated (example: Axe, Pudge, Shadow Fiend)");
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputText("##enemy_draft", g_enemyDraft, sizeof(g_enemyDraft));
+        if (ImGui::Button("ANALYZE ENEMY DRAFT", ImVec2(190, 30)) && g_enemyDraft[0] != '\0' && !meta.loading) {
+            const std::string draft = g_enemyDraft;
+            std::thread([draft] { dotabuff::RefreshCounters(draft); }).detach();
+        }
+        auto advice = dotabuff::GetSnapshot();
+        if (!advice.counters.empty()) {
+            ImGui::TextDisabled("Dotabuff counters aggregated across entered enemy heroes:");
+            const int count = (std::min)(5, (int)advice.counters.size());
+            for (int i = 0; i < count; ++i) {
+                const auto& h = advice.counters[i];
+                ImGui::BulletText("%s  |  avg. disadvantage %.2f%%  |  %d matchup(s)",
+                    h.name.c_str(), h.disadvantage, h.samples);
+            }
+        } else {
+            ImGui::TextWrapped("Enter visible enemy picks and analyze. Recommendations use each enemy hero's Dotabuff 'Worst Versus' matchup table; this is statistical guidance, not a guaranteed counter.");
+        }
         ImGui::Spacing();
         ImGui::Text("VITALS");
         if (s.health >= 0 && s.maxHealth > 0) {
