@@ -10,6 +10,9 @@ A standalone Windows DX11 overlay for Dota 2 that uses the official Game State I
 - Teal, Purple, and Graphite themes, UI scale and opacity controls.
 - Optional launcher integration that starts and closes the overlay with Dota 2.
 - F7 hide/show hotkey.
+- Live Dotabuff meta snapshot (win rate and pick rate) with automatic 30-minute refresh and manual refresh.
+- Draft counter advisor: enter visible enemy hero names and compare their Dotabuff “Worst Versus” matchup tables; recommendations are statistical and require manually entered picks.
+- Automatic Radiant/Dire identification from the GSI `player.team` field.
 
 ## Source integrations
 
@@ -30,5 +33,7 @@ Use Windows 10/11 with Visual Studio 2022 C++ tools and CMake 3.20+. The GitHub 
 Install `config/gamestate_integration_armletassistant.cfg` into Dota 2's `game/dota/cfg/gamestate_integration` directory. The overlay listens on `127.0.0.1:3000`.
 
 ## Important limitations
+
+Draft limitation: the standard GSI feed does not provide the complete enemy draft during the pick phase. The side is detected from the local player's GSI team field, but enemy heroes must be entered manually in the draft advisor. Dotabuff may rate-limit or block automated page requests; when that happens the app shows an unavailable status rather than inventing statistics.
 
 GSI exposes only the game-state fields provided by Dota 2. The app cannot reveal hidden or undetected wards, enemy fog-of-war information, item toggle state, incoming projectile details, or other unavailable game internals. Wisdom Shrine reminders are based on the expected schedule and do not verify the objective's actual state.
