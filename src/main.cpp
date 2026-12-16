@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <regex>
+#include <unordered_map>
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
@@ -31,6 +33,7 @@ struct GameState {
     std::string player = "—";
     std::string team = "";
     int health = -1, maxHealth = -1, mana = -1, maxMana = -1, level = -1;
+    int gold = -1, gpm = -1, xpm = -1, estimatedNetWorth = -1, unknownItemCount = 0;
     int gameTime = -1;
     bool connected = false;
     std::string lastUpdate = "No data received";
@@ -104,6 +107,64 @@ static std::string JsonString(const std::string& body, const std::string& key) {
     auto e = body.find('"', p + 1);
     if (e == std::string::npos) return {};
     return body.substr(p + 1, e - p - 1);
+}
+static std::string JsonObject(const std::string& body, const std::string& key) {
+    const std::string needle = "\"" + key + "\"";
+    auto p = body.find(needle);
+    if (p == std::string::npos) return {};
+    p = body.find('{', p + needle.size());
+    if (p == std::string::npos) return {};
+    const size_t start = p;
+    int depth = 0; bool quoted = false, escaped = false;
+    for (; p < body.size(); ++p) {
+        const char ch = body[p];
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (ch == '\\') escaped = true;
+            else if (ch == '"') quoted = false;
+        } else {
+            if (ch == '"') quoted = true;
+            else if (ch == '{') ++depth;
+            else if (ch == '}' && --depth == 0) return body.substr(start, p - start + 1);
+        }
+    }
+    return {};
+}
+static int ItemApproxCost(const std::string& item) {
+    static const std::unordered_map<std::string, int> costs = {
+        {"item_blink",2250},{"item_power_treads",1400},{"item_phase_boots",1500},
+        {"item_arcane_boots",1300},{"item_tranquil_boots",900},{"item_boots",500},
+        {"item_magic_wand",450},{"item_bracer",505},{"item_wraith_band",505},{"item_null_talisman",505},
+        {"item_hand_of_midas",2200},{"item_maelstrom",2950},{"item_mjollnir",5500},
+        {"item_bfury",4100},{"item_radiance",4700},{"item_desolator",3500},
+        {"item_black_king_bar",4050},{"item_ultimate_scepter",4200},{"item_shivas_guard",5175},
+        {"item_heart",5200},{"item_assault",5125},{"item_butterfly",5450},{"item_satanic",5050},
+        {"item_skadi",5300},{"item_monkey_king_bar",4900},{"item_daedalus",5150},
+        {"item_bloodthorn",6625},{"item_silver_edge",5450},{"item_shadow_blade",3000},
+        {"item_diffusal_blade",2500},{"item_manta",4650},{"item_sphere",4600},
+        {"item_linkens_sphere",4800},{"item_lotus_orb",3850},{"item_orchid",3275},
+        {"item_scythe_of_vyse",5200},{"item_octarine_core",4800},{"item_refresher",5000},
+        {"item_guardian_greaves",5050},{"item_pipe",3725},{"item_crimson_guard",3725},
+        {"item_vladmir",2200},{"item_urn_of_shadows",880},{"item_spirit_vessel",2780},
+        {"item_force_staff",2200},{"item_hurricane_pike",4450},{"item_glimmer_cape",2150},
+        {"item_ghost",1500},{"item_aeon_disk",3000},{"item_eul",2625},{"item_wind_waker",6825},
+        {"item_dagon",2850},{"item_ethereal_blade",4650},{"item_veil_of_discord",1725},
+        {"item_rod_of_atos",2250},{"item_gungir",5600},{"item_kaya",2100},{"item_sange",2100},
+        {"item_yasha",2100},{"item_sange_and_yasha",4200},{"item_kaya_and_sange",4200},
+        {"item_yasha_and_kaya",4200},{"item_ultimate_orb",2050},{"item_reaver",2800},
+        {"item_eagle",2800},{"item_mystic_staff",2800},{"item_energy_booster",800},
+        {"item_vitality_booster",1000},{"item_point_booster",1200},{"item_ogre_axe",1000},
+        {"item_blade_of_alacrity",1000},{"item_staff_of_wizardry",1000},{"item_claymore",1350},
+        {"item_broadsword",1000},{"item_javelin",900},{"item_quarterstaff",875},
+        {"item_gloves",450},{"item_blades_of_attack",450},{"item_chainmail",550},
+        {"item_cloak",800},{"item_ring_of_health",700},{"item_void_stone",700},
+        {"item_mithril_hammer",1600},{"item_tpscroll",100},{"item_dust",80},
+        {"item_smoke_of_deceit",50},{"item_ward_sentry",50},{"item_flask",100},
+        {"item_clarity",50},{"item_tango",90},{"item_faerie_fire",65},
+        {"item_enchanted_mango",65},{"item_infused_raindrop",225}
+    };
+    const auto it = costs.find(item);
+    return it == costs.end() ? -1 : it->second;
 }
 static int JsonInt(const std::string& body, const std::string& key, int fallback = -1) {
     const std::string needle = "\"" + key + "\"";
