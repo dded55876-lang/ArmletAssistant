@@ -16,6 +16,7 @@
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
+#include "armlet_coach.h"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -43,8 +44,7 @@ static bool g_showArmletCoach = true;
 static int g_armletHpThreshold = 450;
 static float g_armletRhythmSeconds = 0.8f;
 static bool g_armletManualOn = false;
-static bool g_armletRhythmActive = false;
-static std::chrono::steady_clock::time_point g_armletNextCue{};
+static armlet_coach::RhythmTimer g_armletRhythmTimer;
 static int g_lastWisdomMark = -1;
 static std::chrono::steady_clock::time_point g_wisdomNoticeUntil{};
 
@@ -417,20 +417,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::Separator();
             ImGui::Text("Practice rhythm timer");
             if (ImGui::SliderFloat("Cue interval", &g_armletRhythmSeconds, 0.5f, 3.0f, "%.1f sec")) SaveAppSettings();
-            if (!g_armletRhythmActive) {
+            if (!g_armletRhythmTimer.IsRunning()) {
                 if (ImGui::Button("START RHYTHM", ImVec2(150, 32))) {
-                    g_armletRhythmActive = true;
-                    g_armletNextCue = std::chrono::steady_clock::now() + std::chrono::milliseconds((int)(g_armletRhythmSeconds * 1000.0f));
+                    g_armletRhythmTimer.Start(g_armletRhythmSeconds);
                 }
             } else {
-                if (ImGui::Button("STOP RHYTHM", ImVec2(150, 32))) g_armletRhythmActive = false;
-                const auto now = std::chrono::steady_clock::now();
-                const float remaining = (std::max)(0.0f, std::chrono::duration<float>(g_armletNextCue - now).count());
+                if (ImGui::Button("STOP RHYTHM", ImVec2(150, 32))) g_armletRhythmTimer.Stop();
                 ImGui::SameLine();
-                ImGui::Text("Next cue: %.1f s", remaining);
-                if (now >= g_armletNextCue) {
+                ImGui::Text("Next cue: %.1f s", g_armletRhythmTimer.SecondsUntilCue());
+                if (g_armletRhythmTimer.ConsumeCueIfDue(g_armletRhythmSeconds)) {
                     Beep(900, 90);
-                    g_armletNextCue = now + std::chrono::milliseconds((int)(g_armletRhythmSeconds * 1000.0f));
                 }
             }
             ImGui::TextDisabled("Visual/audio cues only. No game input automation or hidden-state access.");
