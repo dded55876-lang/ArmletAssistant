@@ -49,6 +49,18 @@ $action = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -WindowStyl
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description "Starts Armlet Assistant when Dota 2 launches." -Force | Out-Null
-# Start the watcher immediately after installation; the logon trigger keeps it active after future sign-ins.
+
+# Startup-folder fallback: keeps the watcher available if Task Scheduler does not start the task.
+$startup = [Environment]::GetFolderPath("Startup")
+$shortcutPath = Join-Path $startup "ArmletAssistant Dota Watcher.lnk"
+$wsh = New-Object -ComObject WScript.Shell
+$shortcut = $wsh.CreateShortcut($shortcutPath)
+$shortcut.TargetPath = $ps
+$shortcut.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Watcher`""
+$shortcut.WorkingDirectory = $InstallRoot
+$shortcut.Description = "Starts Armlet Assistant when Dota 2 launches."
+$shortcut.Save()
+
+# Start the watcher immediately after installation; a named mutex prevents duplicate watchers.
 Start-ScheduledTask -TaskName $TaskName
-Write-Host "Armlet Assistant setup completed." -ForegroundColor Green
+Write-Host "Armlet Assistant setup completed. Auto-launch watcher and Startup fallback configured." -ForegroundColor Green
