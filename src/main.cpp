@@ -60,9 +60,9 @@ static void LoadAppSettings() {
     g_autoWithDota = GetPrivateProfileIntW(L"Automation", L"AutoWithDota", 1, path.c_str()) != 0;
     g_wisdomAlerts = GetPrivateProfileIntW(L"Features", L"WisdomAlerts", 1, path.c_str()) != 0;
     g_showArmletCoach = GetPrivateProfileIntW(L"Features", L"ArmletCoach", 1, path.c_str()) != 0;
-    g_armletHpThreshold = (std::max)(100, (std::min)(1000, GetPrivateProfileIntW(L"ArmletCoach", L"HpHintThreshold", 450, path.c_str())));
+    g_armletHpThreshold = (std::max)(100, (std::min)(1000, (int)GetPrivateProfileIntW(L"ArmletCoach", L"HpHintThreshold", 450, path.c_str())));
     g_armletRhythmSeconds = (std::max)(0.5f, (std::min)(3.0f, (float)GetPrivateProfileIntW(L"ArmletCoach", L"RhythmMs", 800, path.c_str()) / 1000.0f));
-    g_theme = (std::max)(0, (std::min)(2, GetPrivateProfileIntW(L"Appearance", L"Theme", 0, path.c_str())));
+    g_theme = (std::max)(0, (std::min)(2, (int)GetPrivateProfileIntW(L"Appearance", L"Theme", 0, path.c_str())));
     g_uiScale = (std::max)(0.80f, (std::min)(1.25f, (float)GetPrivateProfileIntW(L"Appearance", L"ScalePercent", 100, path.c_str()) / 100.0f));
     g_uiOpacity = (std::max)(0.55f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"OpacityPercent", 100, path.c_str()) / 100.0f));
 }
