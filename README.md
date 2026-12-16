@@ -1,0 +1,34 @@
+# Armlet Assistant
+
+A standalone Windows DX11 overlay for Dota 2 that uses the official Game State Integration (GSI) feed on localhost. It does not inject into Dota 2, inspect its process memory, or automate gameplay input.
+
+## Included features
+
+- Live player HP, mana, level, and game clock from GSI.
+- Scheduled Wisdom Shrine reminders (a schedule reminder, not confirmation that a shrine was captured).
+- Armlet Coach: configurable low-HP reminder, a manual ON/OFF marker, and an optional rhythm timer with audio cues.
+- Teal, Purple, and Graphite themes, UI scale and opacity controls.
+- Optional launcher integration that starts and closes the overlay with Dota 2.
+- F7 hide/show hotkey.
+
+## Source integrations
+
+### Armlet Abuse script
+
+The supplied Lua script contains automatic Armlet toggling based on attack orders, projectile damage, unit animations, and damage-over-time modifiers. Those gameplay-control callbacks are intentionally not integrated. The safe training concepts retained in the C++ app are the configurable HP reminder and user-controlled practice rhythm. The app does not issue Dota commands or press item hotkeys.
+
+### SilkMemory
+
+The supplied SilkMemory project includes a DLL injector, process-memory scanner, breakpoint/function hooks, and a DX9 injected overlay. Those components are not part of this application. The project only adds a small, self-contained bounded FIFO utility to support local coach cue bookkeeping; it has no process, memory, injection, or hook APIs.
+
+## Build
+
+Use Windows 10/11 with Visual Studio 2022 C++ tools and CMake 3.20+. The GitHub Actions workflow builds the x64 Release executable and packages `dist/ArmletAssistant_Setup.exe`.
+
+## GSI
+
+Install `config/gamestate_integration_armletassistant.cfg` into Dota 2's `game/dota/cfg/gamestate_integration` directory. The overlay listens on `127.0.0.1:3000`.
+
+## Important limitations
+
+GSI exposes only the game-state fields provided by Dota 2. The app cannot reveal hidden or undetected wards, enemy fog-of-war information, item toggle state, incoming projectile details, or other unavailable game internals. Wisdom Shrine reminders are based on the expected schedule and do not verify the objective's actual state.
