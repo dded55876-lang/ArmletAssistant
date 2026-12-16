@@ -40,6 +40,11 @@ static int g_theme = 0;
 static float g_uiScale = 1.0f;
 static float g_uiOpacity = 1.0f;
 static bool g_showArmletCoach = true;
+static int g_armletHpThreshold = 450;
+static float g_armletRhythmSeconds = 0.8f;
+static bool g_armletManualOn = false;
+static bool g_armletRhythmActive = false;
+static std::chrono::steady_clock::time_point g_armletNextCue{};
 static int g_lastWisdomMark = -1;
 static std::chrono::steady_clock::time_point g_wisdomNoticeUntil{};
 
@@ -55,6 +60,8 @@ static void LoadAppSettings() {
     g_autoWithDota = GetPrivateProfileIntW(L"Automation", L"AutoWithDota", 1, path.c_str()) != 0;
     g_wisdomAlerts = GetPrivateProfileIntW(L"Features", L"WisdomAlerts", 1, path.c_str()) != 0;
     g_showArmletCoach = GetPrivateProfileIntW(L"Features", L"ArmletCoach", 1, path.c_str()) != 0;
+    g_armletHpThreshold = (std::max)(100, (std::min)(1000, GetPrivateProfileIntW(L"ArmletCoach", L"HpHintThreshold", 450, path.c_str())));
+    g_armletRhythmSeconds = (std::max)(0.5f, (std::min)(3.0f, (float)GetPrivateProfileIntW(L"ArmletCoach", L"RhythmMs", 800, path.c_str()) / 1000.0f));
     g_theme = (std::max)(0, (std::min)(2, GetPrivateProfileIntW(L"Appearance", L"Theme", 0, path.c_str())));
     g_uiScale = (std::max)(0.80f, (std::min)(1.25f, (float)GetPrivateProfileIntW(L"Appearance", L"ScalePercent", 100, path.c_str()) / 100.0f));
     g_uiOpacity = (std::max)(0.55f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"OpacityPercent", 100, path.c_str()) / 100.0f));
@@ -64,10 +71,12 @@ static void SaveAppSettings() {
     WritePrivateProfileStringW(L"Automation", L"AutoWithDota", g_autoWithDota ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"Features", L"WisdomAlerts", g_wisdomAlerts ? L"1" : L"0", path.c_str());
     WritePrivateProfileStringW(L"Features", L"ArmletCoach", g_showArmletCoach ? L"1" : L"0", path.c_str());
+    _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", g_armletHpThreshold); WritePrivateProfileStringW(L"ArmletCoach", L"HpHintThreshold", value, path.c_str());
+    _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_armletRhythmSeconds * 1000.0f)); WritePrivateProfileStringW(L"ArmletCoach", L"RhythmMs", value, path.c_str());
     wchar_t value[32]{};
-    _snwprintf_s(value, _TRUNCATE, L"%d", g_theme); WritePrivateProfileStringW(L"Appearance", L"Theme", value, path.c_str());
-    _snwprintf_s(value, _TRUNCATE, L"%d", (int)(g_uiScale * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"ScalePercent", value, path.c_str());
-    _snwprintf_s(value, _TRUNCATE, L"%d", (int)(g_uiOpacity * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"OpacityPercent", value, path.c_str());
+    _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", g_theme); WritePrivateProfileStringW(L"Appearance", L"Theme", value, path.c_str());
+    _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_uiScale * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"ScalePercent", value, path.c_str());
+    _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_uiOpacity * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"OpacityPercent", value, path.c_str());
 }
 
 static ID3D11Device* g_device = nullptr;
@@ -250,7 +259,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     // not injected into Dota 2 and does not read or modify the game's process memory.
     g_hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
         wc.lpszClassName, L"Armlet Assistant DX11", WS_POPUP,
-        40, 40, 480, 540, nullptr, nullptr, wc.hInstance, nullptr);
+        40, 40, 580, 760, nullptr, nullptr, wc.hInstance, nullptr);
     SetLayeredWindowAttributes(g_hwnd, RGB(0,0,0), 0, LWA_COLORKEY);
     if (!CreateDeviceD3D(g_hwnd)) {
         CleanupDeviceD3D(); DestroyWindow(g_hwnd); g_running = false;
@@ -300,7 +309,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
         ImGui::SetNextWindowPos(ImVec2(0,0), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(460.0f, 500.0f), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(560.0f, 720.0f), ImGuiCond_Always);
         ImGui::GetIO().FontGlobalScale = g_uiScale;
         ImGuiStyle& liveStyle = ImGui::GetStyle();
         liveStyle.Alpha = g_uiOpacity;
@@ -384,9 +393,47 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         if (ImGui::Checkbox("Wisdom Shrine alerts (sound + overlay)", &g_wisdomAlerts)) SaveAppSettings();
         if (ImGui::Checkbox("Armlet practice coach (visual hints)", &g_showArmletCoach)) SaveAppSettings();
         if (g_showArmletCoach) {
-            ImGui::TextDisabled("ARMLET COACH  /  VISUAL ONLY");
-            ImGui::BulletText("Track your own toggle rhythm manually.");
-            ImGui::BulletText("No game input automation or hidden game-state access.");
+            ImGui::TextDisabled("ARMLET COACH  /  MANUAL TRAINING");
+            ImGui::Text("HP hint threshold");
+            if (ImGui::SliderInt("Warn below HP", &g_armletHpThreshold, 100, 1000)) SaveAppSettings();
+            if (s.health >= 0 && s.health <= g_armletHpThreshold) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f,0.62f,0.30f,1));
+                ImGui::TextWrapped("LOW HP: review your Armlet timing and make the decision manually.");
+                ImGui::PopStyleColor();
+            } else if (s.health > g_armletHpThreshold) {
+                ImGui::TextColored(ImVec4(0.40f,0.82f,0.63f,1), "HP above your reminder threshold.");
+            } else {
+                ImGui::TextDisabled("HP hint appears when GSI player HP is available.");
+            }
+            ImGui::Separator();
+            ImGui::Text("Manual Armlet state tracker");
+            ImGui::TextDisabled("This is your own marker; the app does not read the item's toggle state.");
+            if (ImGui::Button(g_armletManualOn ? "MARK ARMLET: ON" : "MARK ARMLET: OFF", ImVec2(190, 34))) {
+                g_armletManualOn = !g_armletManualOn;
+            }
+            ImGui::SameLine();
+            ImGui::TextColored(g_armletManualOn ? ImVec4(0.35f,0.86f,0.62f,1) : ImVec4(0.85f,0.68f,0.38f,1),
+                "%s (manual)", g_armletManualOn ? "ON" : "OFF");
+            ImGui::Separator();
+            ImGui::Text("Practice rhythm timer");
+            if (ImGui::SliderFloat("Cue interval", &g_armletRhythmSeconds, 0.5f, 3.0f, "%.1f sec")) SaveAppSettings();
+            if (!g_armletRhythmActive) {
+                if (ImGui::Button("START RHYTHM", ImVec2(150, 32))) {
+                    g_armletRhythmActive = true;
+                    g_armletNextCue = std::chrono::steady_clock::now() + std::chrono::milliseconds((int)(g_armletRhythmSeconds * 1000.0f));
+                }
+            } else {
+                if (ImGui::Button("STOP RHYTHM", ImVec2(150, 32))) g_armletRhythmActive = false;
+                const auto now = std::chrono::steady_clock::now();
+                const float remaining = (std::max)(0.0f, std::chrono::duration<float>(g_armletNextCue - now).count());
+                ImGui::SameLine();
+                ImGui::Text("Next cue: %.1f s", remaining);
+                if (now >= g_armletNextCue) {
+                    Beep(900, 90);
+                    g_armletNextCue = now + std::chrono::milliseconds((int)(g_armletRhythmSeconds * 1000.0f));
+                }
+            }
+            ImGui::TextDisabled("Visual/audio cues only. No game input automation or hidden-state access.");
         }
         ImGui::TextDisabled("F7  Hide / show     |     GSI  127.0.0.1:3000");
         ImGui::End();
