@@ -2,8 +2,15 @@ $ErrorActionPreference = "SilentlyContinue"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Overlay = Join-Path $Here "ArmletAssistant.exe"
 $Settings = Join-Path $Here "ArmletAssistant.ini"
-if (!(Test-Path $Overlay)) { exit 2 }
+$Log = Join-Path $Here "ArmletAssistant-launcher.log"
+$Mutex = $null
+$MutexOwned = $false
 
+function Write-LauncherLog([string]$Message) {
+    try {
+        Add-Content -LiteralPath $Log -Value ("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Message)
+    } catch {}
+}
 function Get-AutoWithDota {
     if (!(Test-Path $Settings)) { return $true }
     try {
@@ -14,24 +21,40 @@ function Get-AutoWithDota {
         return (($line -split '=',2)[1].Trim() -ne '0')
     } catch { return $true }
 }
+function Test-OverlayRunning {
+    return [bool](Get-Process -Name "ArmletAssistant" -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
 
-$overlayProcess = $null
-while ($true) {
-    $enabled = Get-AutoWithDota
-    $game = Get-Process -Name "dota2" -ErrorAction SilentlyContinue | Select-Object -First 1
+if (!(Test-Path $Overlay)) { Write-LauncherLog "Overlay executable missing: $Overlay"; exit 2 }
 
-    if ($enabled -and $game) {
-        if (!$overlayProcess -or $overlayProcess.HasExited) {
-            try {
-                $overlayProcess = Start-Process -FilePath $Overlay -WorkingDirectory $Here -PassThru
-            } catch {
-                $overlayProcess = $null
+try {
+    $Mutex = New-Object System.Threading.Mutex($false, "Local\ArmletAssistant-Dota-Watcher")
+    try { $MutexOwned = $Mutex.WaitOne(0, $false) } catch [System.Threading.AbandonedMutexException] { $MutexOwned = $true }
+    if (!$MutexOwned) { exit 0 }
+
+    Write-LauncherLog "Watcher started."
+    $lastLaunchAttempt = [datetime]::MinValue
+    while ($true) {
+        $enabled = Get-AutoWithDota
+        $game = Get-Process -Name "dota2" -ErrorAction SilentlyContinue | Select-Object -First 1
+
+        if ($enabled -and $game) {
+            if (!(Test-OverlayRunning) -and ((Get-Date) - $lastLaunchAttempt).TotalSeconds -ge 5) {
+                $lastLaunchAttempt = Get-Date
+                try {
+                    Start-Process -FilePath $Overlay -WorkingDirectory $Here
+                    Write-LauncherLog "Overlay launch requested; Dota 2 process detected."
+                } catch {
+                    Write-LauncherLog ("Overlay launch failed: " + $_.Exception.Message)
+                }
             }
+        } elseif (!$game) {
+            # Do not terminate an overlay started manually; it may be useful outside a match.
         }
-    } elseif ($overlayProcess -and !$overlayProcess.HasExited) {
-        Stop-Process -Id $overlayProcess.Id -Force -ErrorAction SilentlyContinue
-        $overlayProcess = $null
-    }
 
-    Start-Sleep -Seconds 2
+        Start-Sleep -Seconds 2
+    }
+} finally {
+    if ($MutexOwned -and $Mutex) { try { $Mutex.ReleaseMutex() } catch {} }
+    if ($Mutex) { $Mutex.Dispose() }
 }
