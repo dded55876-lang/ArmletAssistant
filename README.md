@@ -13,6 +13,7 @@ A standalone Windows DX11 overlay for Dota 2 that uses the official Game State I
 - Live Dotabuff meta snapshot (win rate and pick rate) with automatic 30-minute refresh and manual refresh.
 - Draft counter advisor: enter visible enemy hero names and compare their Dotabuff “Worst Versus” matchup tables; recommendations are statistical and require manually entered picks.
 - Automatic Radiant/Dire identification from the GSI `player.team` field.
+- Player economy panel: current gold, GPM, XPM (ОПМ), and estimated net worth from current gold plus known inventory item prices.
 
 ## Source integrations
 
@@ -33,6 +34,8 @@ Use Windows 10/11 with Visual Studio 2022 C++ tools and CMake 3.20+. The GitHub 
 Install `config/gamestate_integration_armletassistant.cfg` into Dota 2's `game/dota/cfg/gamestate_integration` directory. The overlay listens on `127.0.0.1:3000`.
 
 ## Important limitations
+
+Economy limitation: GSI supplies current gold, GPM, XPM and item slot data, but not the authoritative net-worth total. The displayed net worth is therefore an estimate based on current gold plus a local item-price table; unknown items are excluded and flagged. GPM/XPM depend on the values Dota sends in GSI.
 
 Draft limitation: the standard GSI feed does not provide the complete enemy draft during the pick phase. The side is detected from the local player's GSI team field, but enemy heroes must be entered manually in the draft advisor. Dotabuff may rate-limit or block automated page requests; when that happens the app shows an unavailable status rather than inventing statistics.
 
