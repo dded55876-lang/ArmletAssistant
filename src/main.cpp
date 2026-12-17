@@ -496,8 +496,8 @@ static void ForwardGsiToElectron(const std::string& body) {
     dest.sin_port = htons(3001);
     dest.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (connect(target, (sockaddr*)&dest, sizeof(dest)) == 0) {
-        const std::string header = "POST /gsi HTTP/1.1\\r\\nHost: 127.0.0.1:3001\\r\\nContent-Type: application/json\\r\\nContent-Length: " +
-            std::to_string(body.size()) + "\\r\\nConnection: close\\r\\n\\r\\n";
+        const std::string header = "POST /gsi HTTP/1.1\r\nHost: 127.0.0.1:3001\r\nContent-Type: application/json\r\nContent-Length: " +
+            std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n";
         const std::string payload = header + body;
         size_t sent = 0;
         while (sent < payload.size()) {
