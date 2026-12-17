@@ -1,5 +1,7 @@
 # Armlet Assistant
 
+> Product direction and migration plan: [docs/PRODUCT_ARCHITECTURE.md](docs/PRODUCT_ARCHITECTURE.md). The current release remains the C++/DX11 GSI prototype; the proposed Tauri application has not been implemented yet.
+
 A standalone Windows DX11 overlay for Dota 2 that uses the official Game State Integration (GSI) feed on localhost. It does not inject into Dota 2, inspect its process memory, or automate gameplay input.
 
 ## Included features
