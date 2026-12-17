@@ -15,6 +15,7 @@ PrivilegesRequired=lowest
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=resources\DotaHelperByPeell.ico
 UninstallDisplayIcon={app}\DotaHelperByPeell.exe
 
 [Files]
