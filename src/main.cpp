@@ -44,6 +44,8 @@ static std::atomic<bool> g_running{true};
 static bool g_autoWithDota = true;
 static bool g_wisdomAlerts = true;
 static int g_theme = 0;
+static bool g_customAccent = false;
+static float g_accent[3] = {0.30f, 0.82f, 0.67f};
 static float g_uiScale = 1.0f;
 static float g_uiOpacity = 1.0f;
 static bool g_showArmletCoach = true;
@@ -70,6 +72,10 @@ static void LoadAppSettings() {
     g_armletHpThreshold = (std::max)(100, (std::min)(1000, (int)GetPrivateProfileIntW(L"ArmletCoach", L"HpHintThreshold", 450, path.c_str())));
     g_armletRhythmSeconds = (std::max)(0.5f, (std::min)(3.0f, (float)GetPrivateProfileIntW(L"ArmletCoach", L"RhythmMs", 800, path.c_str()) / 1000.0f));
     g_theme = (std::max)(0, (std::min)(2, (int)GetPrivateProfileIntW(L"Appearance", L"Theme", 0, path.c_str())));
+    g_customAccent = GetPrivateProfileIntW(L"Appearance", L"CustomAccent", 0, path.c_str()) != 0;
+    g_accent[0] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentR", 30, path.c_str()) / 100.0f));
+    g_accent[1] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentG", 82, path.c_str()) / 100.0f));
+    g_accent[2] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentB", 67, path.c_str()) / 100.0f));
     g_uiScale = (std::max)(0.80f, (std::min)(1.25f, (float)GetPrivateProfileIntW(L"Appearance", L"ScalePercent", 100, path.c_str()) / 100.0f));
     g_uiOpacity = (std::max)(0.55f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"OpacityPercent", 100, path.c_str()) / 100.0f));
 }
@@ -82,6 +88,10 @@ static void SaveAppSettings() {
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", g_armletHpThreshold); WritePrivateProfileStringW(L"ArmletCoach", L"HpHintThreshold", value, path.c_str());
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_armletRhythmSeconds * 1000.0f)); WritePrivateProfileStringW(L"ArmletCoach", L"RhythmMs", value, path.c_str());
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", g_theme); WritePrivateProfileStringW(L"Appearance", L"Theme", value, path.c_str());
+    WritePrivateProfileStringW(L"Appearance", L"CustomAccent", g_customAccent ? L"1" : L"0", path.c_str());
+    _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_accent[0] * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"AccentR", value, path.c_str());
+    _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_accent[1] * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"AccentG", value, path.c_str());
+    _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_accent[2] * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"AccentB", value, path.c_str());
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_uiScale * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"ScalePercent", value, path.c_str());
     _snwprintf_s(value, _countof(value), _TRUNCATE, L"%d", (int)(g_uiOpacity * 100.0f)); WritePrivateProfileStringW(L"Appearance", L"OpacityPercent", value, path.c_str());
 }
@@ -355,11 +365,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui::StyleColorsDark();
     ImGui::GetIO().IniFilename = nullptr;
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 14.0f; style.ChildRounding = 10.0f;
-    style.FrameRounding = 7.0f; style.GrabRounding = 7.0f;
-    style.WindowPadding = ImVec2(18, 16); style.FramePadding = ImVec2(10, 7);
-    style.ItemSpacing = ImVec2(10, 9); style.WindowBorderSize = 0.0f;
-    style.FrameBorderSize = 0.0f;
+    style.WindowRounding = 16.0f; style.ChildRounding = 12.0f;
+    style.FrameRounding = 8.0f; style.GrabRounding = 8.0f;
+    style.PopupRounding = 10.0f; style.ScrollbarRounding = 10.0f;
+    style.WindowPadding = ImVec2(20, 18); style.FramePadding = ImVec2(11, 8);
+    style.ItemSpacing = ImVec2(11, 10); style.ItemInnerSpacing = ImVec2(8, 7);
+    style.WindowBorderSize = 0.0f; style.FrameBorderSize = 0.0f; style.IndentSpacing = 18.0f;
     ImVec4* colors = style.Colors;
     colors[ImGuiCol_WindowBg] = ImVec4(0.035f,0.047f,0.075f,0.97f);
     colors[ImGuiCol_ChildBg] = ImVec4(0.065f,0.082f,0.12f,0.92f);
@@ -417,10 +428,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             liveColors[ImGuiCol_ButtonHovered] = ImVec4(0.16f,0.40f,0.38f,1);
             liveColors[ImGuiCol_CheckMark] = ImVec4(0.30f,0.82f,0.67f,1);
         }
-        ImGui::Begin("ARMLET ASSISTANT", nullptr, ImGuiWindowFlags_NoCollapse);
+        const ImVec4 accent = ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f);
+        liveColors[ImGuiCol_CheckMark] = accent;
+        liveColors[ImGuiCol_SliderGrab] = accent;
+        liveColors[ImGuiCol_SliderGrabActive] = ImVec4(accent.x * 0.82f, accent.y * 0.82f, accent.z * 0.82f, 1.0f);
+        liveColors[ImGuiCol_Button] = ImVec4(accent.x * 0.30f, accent.y * 0.30f, accent.z * 0.30f, 1.0f);
+        liveColors[ImGuiCol_ButtonHovered] = ImVec4(accent.x * 0.48f, accent.y * 0.48f, accent.z * 0.48f, 1.0f);
+        liveColors[ImGuiCol_Header] = ImVec4(accent.x * 0.28f, accent.y * 0.28f, accent.z * 0.28f, 1.0f);
+        liveColors[ImGuiCol_HeaderHovered] = ImVec4(accent.x * 0.42f, accent.y * 0.42f, accent.z * 0.42f, 1.0f);
+        ImGui::Begin("DOTAHELPER  /  PEELL", nullptr, ImGuiWindowFlags_NoCollapse);
         GameState s;
         { std::lock_guard<std::mutex> lock(g_stateMutex); s = g_state; }
-        ImGui::TextDisabled("DOTA 2 COMPANION  /  LIVE STATUS");
+        ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "DOTAHELPER BY PEELL");
+        ImGui::SameLine();
+        ImGui::TextDisabled("/  LIVE COMPANION");
         ImGui::SameLine(ImGui::GetWindowWidth() - 142.0f);
         ImGui::TextColored(s.connected ? ImVec4(0.30f,0.86f,0.68f,1) : ImVec4(0.95f,0.66f,0.30f,1),
             "%s", s.connected ? "● CONNECTED" : "● WAITING");
@@ -539,12 +560,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         } else ImGui::TextDisabled("MANA Waiting for player data");
         ImGui::Separator();
         ImGui::Separator();
-        ImGui::Text("CUSTOMIZATION");
-        const char* themes[] = { "Teal", "Purple", "Graphite" };
-        if (ImGui::Combo("Color theme", &g_theme, themes, IM_ARRAYSIZE(themes))) SaveAppSettings();
-        if (ImGui::SliderFloat("UI scale", &g_uiScale, 0.80f, 1.25f, "%.0f%%")) SaveAppSettings();
-        if (ImGui::SliderFloat("Window opacity", &g_uiOpacity, 0.55f, 1.0f, "%.0f%%")) SaveAppSettings();
-        if (ImGui::IsWindowFocused() && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) SaveAppSettings();
+        ImGui::Text("APPEARANCE");
+        ImGui::TextDisabled("Make the companion feel like your own.");
+        const char* themes[] = { "Ocean Teal", "Royal Purple", "Graphite" };
+        if (ImGui::Combo("Base theme", &g_theme, themes, IM_ARRAYSIZE(themes))) SaveAppSettings();
+        if (ImGui::Checkbox("Use custom accent color", &g_customAccent)) SaveAppSettings();
+        if (g_customAccent) {
+            ImGui::SetNextItemWidth(220.0f);
+            if (ImGui::ColorEdit3("Accent color", g_accent, ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_NoInputs)) SaveAppSettings();
+            ImGui::SameLine();
+            if (ImGui::Button("Reset accent")) {
+                g_accent[0] = 0.30f; g_accent[1] = 0.82f; g_accent[2] = 0.67f;
+                SaveAppSettings();
+            }
+        } else {
+            if (g_theme == 1) { g_accent[0] = 0.78f; g_accent[1] = 0.48f; g_accent[2] = 1.0f; }
+            else if (g_theme == 2) { g_accent[0] = 0.80f; g_accent[1] = 0.85f; g_accent[2] = 0.88f; }
+            else { g_accent[0] = 0.30f; g_accent[1] = 0.82f; g_accent[2] = 0.67f; }
+        }
+        if (ImGui::SliderFloat("Interface scale", &g_uiScale, 0.80f, 1.25f, "%.0f%%")) SaveAppSettings();
+        if (ImGui::SliderFloat("Panel opacity", &g_uiOpacity, 0.55f, 1.0f, "%.0f%%")) SaveAppSettings();
+        ImGui::TextDisabled("Settings are saved automatically on change.");
         ImGui::Separator();
         ImGui::Text("FEATURES");
         if (ImGui::Checkbox("Auto launch and close with Dota 2", &g_autoWithDota)) SaveAppSettings();
