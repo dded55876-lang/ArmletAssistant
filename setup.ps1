@@ -5,6 +5,7 @@ $Exe = Join-Path $InstallRoot "DotaHelperByPeell.exe"
 $Watcher = Join-Path $InstallRoot "DotaAutoLauncher.ps1"
 $Config = Join-Path $InstallRoot "gamestate_integration_armletassistant.cfg"
 $TaskName = "DotaHelperByPeell-Dota-AutoLaunch"
+$LegacyTaskName = "ArmletAssistant-Dota-AutoLaunch"
 
 function Find-DotaFolder {
     $roots = @()
@@ -33,6 +34,10 @@ function Find-DotaFolder {
     return $null
 }
 if (!(Test-Path $Exe)) { throw "DotaHelperByPeell.exe is missing from $InstallRoot" }
+# Remove legacy auto-start entries after upgrading in the same install directory.
+Unregister-ScheduledTask -TaskName $LegacyTaskName -Confirm:$false -ErrorAction SilentlyContinue
+$legacyStartup = Join-Path ([Environment]::GetFolderPath("Startup")) "ArmletAssistant Dota Watcher.lnk"
+if (Test-Path $legacyStartup) { Remove-Item -LiteralPath $legacyStartup -Force }
 if (!(Test-Path $Watcher) -or !(Test-Path $Config)) { throw "Installer files are incomplete." }
 
 $dota = Find-DotaFolder
