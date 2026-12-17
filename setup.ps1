@@ -1,10 +1,10 @@
 ﻿# Post-install configuration. The application is already compiled and bundled.
 $ErrorActionPreference = "Stop"
 $InstallRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Exe = Join-Path $InstallRoot "ArmletAssistant.exe"
+$Exe = Join-Path $InstallRoot "DotaHelperByPeell.exe"
 $Watcher = Join-Path $InstallRoot "DotaAutoLauncher.ps1"
 $Config = Join-Path $InstallRoot "gamestate_integration_armletassistant.cfg"
-$TaskName = "ArmletAssistant-Dota-AutoLaunch"
+$TaskName = "DotaHelperByPeell-Dota-AutoLaunch"
 
 function Find-DotaFolder {
     $roots = @()
@@ -32,7 +32,7 @@ function Find-DotaFolder {
     }
     return $null
 }
-if (!(Test-Path $Exe)) { throw "ArmletAssistant.exe is missing from $InstallRoot" }
+if (!(Test-Path $Exe)) { throw "DotaHelperByPeell.exe is missing from $InstallRoot" }
 if (!(Test-Path $Watcher) -or !(Test-Path $Config)) { throw "Installer files are incomplete." }
 
 $dota = Find-DotaFolder
@@ -48,19 +48,19 @@ $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 $action = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Watcher`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description "Starts Armlet Assistant when Dota 2 launches." -Force | Out-Null
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description "Starts DotaHelperByPeell when Dota 2 launches." -Force | Out-Null
 
 # Startup-folder fallback: keeps the watcher available if Task Scheduler does not start the task.
 $startup = [Environment]::GetFolderPath("Startup")
-$shortcutPath = Join-Path $startup "ArmletAssistant Dota Watcher.lnk"
+$shortcutPath = Join-Path $startup "DotaHelperByPeell Dota Watcher.lnk"
 $wsh = New-Object -ComObject WScript.Shell
 $shortcut = $wsh.CreateShortcut($shortcutPath)
 $shortcut.TargetPath = $ps
 $shortcut.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Watcher`""
 $shortcut.WorkingDirectory = $InstallRoot
-$shortcut.Description = "Starts Armlet Assistant when Dota 2 launches."
+$shortcut.Description = "Starts DotaHelperByPeell when Dota 2 launches."
 $shortcut.Save()
 
 # Start the watcher immediately after installation; a named mutex prevents duplicate watchers.
 Start-ScheduledTask -TaskName $TaskName
-Write-Host "Armlet Assistant setup completed. Auto-launch watcher and Startup fallback configured." -ForegroundColor Green
+Write-Host "DotaHelperByPeell setup completed. Auto-launch watcher and Startup fallback configured." -ForegroundColor Green
