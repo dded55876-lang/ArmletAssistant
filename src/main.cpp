@@ -560,9 +560,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         if (g_allyDraft[0] != '\0')
             ImGui::TextDisabled("Allied draft context: %s", g_allyDraft);
         ImGui::TextDisabled("Role is a planning preference; current counter ranking is not role-filtered.");
-        if (ImGui::Button("ANALYZE ENEMY DRAFT", ImVec2(190, 30)) && g_enemyDraft[0] != '\0' && !meta.loading) {
+        if (ImGui::Button("ANALYZE DRAFT", ImVec2(170, 30)) &&
+            (g_enemyDraft[0] != '\0' || g_allyDraft[0] != '\0') && !meta.loading) {
             const std::string draft = g_enemyDraft;
-            std::thread([draft] { dotabuff::RefreshCounters(draft); }).detach();
+            const std::string allies = g_allyDraft;
+            std::thread([draft, allies] {
+                if (!draft.empty()) dotabuff::RefreshCounters(draft);
+                if (!allies.empty()) dotabuff::RefreshSynergy(allies);
+            }).detach();
         }
         auto advice = dotabuff::GetSnapshot();
         if (!advice.counters.empty()) {
@@ -575,6 +580,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             }
         } else {
             ImGui::TextWrapped("Enter visible enemy picks and analyze. Recommendations use each enemy hero's Dotabuff 'Worst Versus' matchup table; this is statistical guidance, not a guaranteed counter.");
+        }
+        if (!advice.synergies.empty()) {
+            ImGui::TextDisabled("ALLY SYNERGY  /  DOTABUFF BEST WITH");
+            const int synergyCount = (std::min)(5, (int)advice.synergies.size());
+            for (int i = 0; i < synergyCount; ++i) {
+                const auto& h = advice.synergies[i];
+                ImGui::BulletText("%s  |  avg. listed win rate %.2f%%  |  %d ally matchup(s)",
+                    h.name.c_str(), h.winRate, h.samples);
+            }
+        } else if (g_allyDraft[0] != '\0') {
+            ImGui::TextDisabled("Allied synergy data will appear when Dotabuff Best With pages are available.");
         }
         ImGui::Spacing();
         ImGui::Separator();
