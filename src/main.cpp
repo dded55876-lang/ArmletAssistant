@@ -336,12 +336,12 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     std::thread gsi(GsiServer);
     WNDCLASSEXW wc{ sizeof(wc), CS_CLASSDC, WndProc, 0, 0, instance, nullptr, nullptr, nullptr, nullptr,
-                    L"ArmletAssistantOverlay", nullptr };
+                    L"DotaHelperByPeellOverlay", nullptr };
     RegisterClassExW(&wc);
     // Color-key transparency: the black clear color is transparent. This is a separate overlay window,
     // not injected into Dota 2 and does not read or modify the game's process memory.
     g_hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
-        wc.lpszClassName, L"Armlet Assistant DX11", WS_POPUP,
+        wc.lpszClassName, L"DotaHelperByPeell", WS_POPUP,
         40, 40, 580, 760, nullptr, nullptr, wc.hInstance, nullptr);
     SetLayeredWindowAttributes(g_hwnd, RGB(0,0,0), 0, LWA_COLORKEY);
     if (!CreateDeviceD3D(g_hwnd)) {
