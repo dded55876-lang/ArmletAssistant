@@ -1,4 +1,4 @@
-# Armlet Assistant
+# DotaHelperByPeell
 
 > Product direction and migration plan: [docs/PRODUCT_ARCHITECTURE.md](docs/PRODUCT_ARCHITECTURE.md). The current release remains the C++/DX11 GSI prototype; the proposed Tauri application has not been implemented yet.
 
@@ -29,7 +29,7 @@ The supplied SilkMemory project includes a DLL injector, process-memory scanner,
 
 ## Build
 
-Use Windows 10/11 with Visual Studio 2022 C++ tools and CMake 3.20+. The GitHub Actions workflow builds the x64 Release executable and packages `dist/ArmletAssistant_Setup.exe`.
+Use Windows 10/11 with Visual Studio 2022 C++ tools and CMake 3.20+. The GitHub Actions workflow builds the x64 Release executable and packages `dist/DotaHelperByPeell_Setup.exe`.
 
 ## GSI
 
