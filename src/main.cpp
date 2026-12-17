@@ -617,7 +617,27 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     return DefWindowProcW(hWnd, msg, wParam, lParam);
 }
 
+static void LaunchBundledOverlay() {
+    wchar_t modulePath[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
+    if (!length || length >= MAX_PATH) return;
+    const std::filesystem::path overlayExe = std::filesystem::path(modulePath).parent_path()
+        / L"overlay" / L"DotaHelperOverlay.exe";
+    if (!std::filesystem::exists(overlayExe)) return;
+    std::wstring command = L"\"" + overlayExe.wstring() + L"\"";
+    const std::wstring workingDirectory = overlayExe.parent_path().wstring();
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (CreateProcessW(overlayExe.c_str(), command.data(), nullptr, nullptr, FALSE,
+        CREATE_NO_WINDOW, nullptr, workingDirectory.c_str(), &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    LaunchBundledOverlay();
     std::thread gsi(GsiServer);
     WNDCLASSEXW wc{ sizeof(wc), CS_CLASSDC, WndProc, 0, 0, instance, nullptr, nullptr, nullptr, nullptr,
                     L"DotaHelperByPeellOverlay", nullptr };
