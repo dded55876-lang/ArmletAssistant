@@ -1,4 +1,4 @@
-# Inno Setup installer for DotaHelperByPeell
+; Inno Setup installer for DotaHelperByPeell
 #define AppName "DotaHelperByPeell"
 #define AppVersion "1.0.0"
 [Setup]
