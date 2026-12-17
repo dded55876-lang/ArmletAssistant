@@ -30,9 +30,15 @@ struct CounterStat {
     double disadvantage = 0.0;
     int samples = 0;
 };
+struct SynergyStat {
+    std::string name;
+    double winRate = 0.0;
+    int samples = 0;
+};
 struct Snapshot {
     std::vector<HeroStat> meta;
     std::vector<CounterStat> counters;
+    std::vector<SynergyStat> synergies;
     std::string status = "Not loaded";
     std::string updated = "";
     bool loading = false;
@@ -168,6 +174,68 @@ inline std::string Slugify(std::string name) {
     }
     while (!out.empty() && out.back() == '-') out.pop_back();
     return out;
+}
+inline std::vector<SynergyStat> ParseBestWith(const std::string& html) {
+    std::vector<SynergyStat> result;
+    const auto section = html.find("Best With");
+    if (section == std::string::npos) return result;
+    auto endSection = html.find("Worst Versus", section);
+    if (endSection == std::string::npos) endSection = html.find("Last Updated", section);
+    const std::string part = html.substr(section, endSection == std::string::npos ? std::string::npos : endSection - section);
+    const std::regex rowRe(R"rx(<tr[^>]*>([\\s\\S]*?)</tr>)rx", std::regex_constants::icase);
+    const std::regex heroRe(R"rx(<a[^>]*href="/heroes/([^"]+)"[^>]*>([\\s\\S]*?)</a>)rx", std::regex_constants::icase);
+    const std::regex pctRe(R"rx(([0-9]+(?:\\.[0-9]+)?)%)rx");
+    for (std::sregex_iterator it(part.begin(), part.end(), rowRe), end; it != end; ++it) {
+        const std::string row = (*it)[1].str();
+        std::smatch hero, pct;
+        if (!std::regex_search(row, hero, heroRe) || !std::regex_search(row, pct, pctRe)) continue;
+        SynergyStat item;
+        item.name = StripTags(hero[2].str());
+        try { item.winRate = std::stod(pct[1].str()); } catch (...) { continue; }
+        if (!item.name.empty() && item.winRate > 0.0 && item.winRate <= 100.0) result.push_back(item);
+    }
+    return result;
+}
+inline void RefreshSynergy(const std::string& allyList) {
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_snapshot.loading = true;
+        g_snapshot.status = "Loading allied synergy pages...";
+        g_snapshot.synergies.clear();
+    }
+    std::map<std::string, SynergyStat> totals;
+    std::stringstream ss(allyList);
+    std::string ally;
+    while (std::getline(ss, ally, ',')) {
+        const auto first = ally.find_first_not_of(" \\t");
+        const auto last = ally.find_last_not_of(" \\t");
+        if (first == std::string::npos) continue;
+        ally = ally.substr(first, last - first + 1);
+        const std::string slug = Slugify(ally);
+        if (slug.empty()) continue;
+        std::string html;
+        if (!HttpGet(L"/heroes/" + std::wstring(slug.begin(), slug.end()), html)) continue;
+        for (const auto& item : ParseBestWith(html)) {
+            auto& dst = totals[item.name];
+            dst.name = item.name;
+            dst.winRate += item.winRate;
+            dst.samples += 1;
+        }
+    }
+    std::vector<SynergyStat> result;
+    for (auto& kv : totals) {
+        kv.second.winRate /= (double)kv.second.samples;
+        result.push_back(kv.second);
+    }
+    std::sort(result.begin(), result.end(), [](const SynergyStat& a, const SynergyStat& b) {
+        return a.winRate > b.winRate;
+    });
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_snapshot.synergies = std::move(result);
+    g_snapshot.loading = false;
+    g_snapshot.status = g_snapshot.synergies.empty()
+        ? "No allied synergy data parsed. Check hero names / Dotabuff access."
+        : "Synergy data from Dotabuff Best With tables";
 }
 inline void RefreshCounters(const std::string& enemyList) {
     {
