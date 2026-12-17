@@ -486,6 +486,30 @@ static void ParseGsi(const std::string& body) {
     SaveHistorySample(sample);
     g_state = std::move(next);
 }
+// Forward the already-accepted GSI payload to the optional Electron overlay.
+// The main companion remains the sole listener on port 3000; Electron listens on 3001.
+static void ForwardGsiToElectron(const std::string& body) {
+    SOCKET target = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (target == INVALID_SOCKET) return;
+    sockaddr_in dest{};
+    dest.sin_family = AF_INET;
+    dest.sin_port = htons(3001);
+    dest.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(target, (sockaddr*)&dest, sizeof(dest)) == 0) {
+        const std::string header = "POST /gsi HTTP/1.1\\r\\nHost: 127.0.0.1:3001\\r\\nContent-Type: application/json\\r\\nContent-Length: " +
+            std::to_string(body.size()) + "\\r\\nConnection: close\\r\\n\\r\\n";
+        const std::string payload = header + body;
+        size_t sent = 0;
+        while (sent < payload.size()) {
+            int n = send(target, payload.data() + sent, (int)(payload.size() - sent), 0);
+            if (n <= 0) break;
+            sent += (size_t)n;
+        }
+    }
+    shutdown(target, SD_BOTH);
+    closesocket(target);
+}
+
 static void GsiServer() {
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2,2), &wsa) != 0) return;
@@ -523,7 +547,7 @@ static void GsiServer() {
         auto split = request.find("\r\n\r\n");
         if (split != std::string::npos) {
             auto body = request.substr(split + 4);
-            ParseGsi(body);
+            ParseGsi(body);\n            ForwardGsiToElectron(body);
         }
         const char response[] = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK";
         send(client, response, (int)sizeof(response)-1, 0);
