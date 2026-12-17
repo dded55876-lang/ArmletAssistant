@@ -20,6 +20,7 @@ UninstallDisplayIcon={app}\DotaHelperByPeell.exe
 
 [Files]
 Source: "build\Release\DotaHelperByPeell.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "build\overlay\DotaHelperOverlay-win32-x64\*"; DestDir: "{app}\overlay"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "config\gamestate_integration_armletassistant.cfg"; DestName: "gamestate_integration_armletassistant.cfg"; DestDir: "{app}"; Flags: ignoreversion
 Source: "config\\gamestate_integration_overplus.cfg"; DestName: "gamestate_integration_overplus.cfg"; DestDir: "{app}"; Flags: ignoreversion
 Source: "DotaAutoLauncher.ps1"; DestDir: "{app}"; Flags: ignoreversion
