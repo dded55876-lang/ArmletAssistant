@@ -18,7 +18,7 @@ A standalone Windows DX11 overlay for Dota 2 that uses the official Game State I
 - Optional launcher integration that starts and closes the overlay with Dota 2.
 - F7 hide/show hotkey.
 - Live Dotabuff meta snapshot (win rate and pick rate) with automatic 30-minute refresh and manual refresh.
-- Draft Lab: enter visible enemy picks and known allied picks manually, choose a preferred role, and compare Dotabuff “Worst Versus” matchup tables. Role is shown as planning context; current counter ranking is not role-filtered.
+- Draft Lab: enter visible enemy picks and known allied picks manually, choose a preferred role, and compare Dotabuff “Worst Versus” counters and “Best With” allied synergy tables. Role is shown as planning context; current counter/synergy ranking is not role-filtered.
 - Automatic Radiant/Dire identification from the GSI `player.team` field.
 - Player economy panel: current gold, GPM, XPM (ОПМ), and estimated net worth from current gold plus known inventory item prices.
 
