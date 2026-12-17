@@ -690,32 +690,47 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         liveColors[ImGuiCol_ButtonHovered] = ImVec4(accent.x * 0.48f, accent.y * 0.48f, accent.z * 0.48f, 1.0f);
         liveColors[ImGuiCol_Header] = ImVec4(accent.x * 0.28f, accent.y * 0.28f, accent.z * 0.28f, 1.0f);
         liveColors[ImGuiCol_HeaderHovered] = ImVec4(accent.x * 0.42f, accent.y * 0.42f, accent.z * 0.42f, 1.0f);
-        ImGui::Begin("DOTAHELPER  /  PEELL", nullptr, ImGuiWindowFlags_NoCollapse);
+        ImGui::Begin("DotaHelperByPeell", nullptr, ImGuiWindowFlags_NoCollapse);
         GameState s;
         ultimate::AnalyticsSnapshot analytics;
         { std::lock_guard<std::mutex> lock(g_stateMutex); s = g_state; analytics = g_analytics.GetSnapshot(); }
-        ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "DOTAHELPER BY PEELL");
-        ImGui::SameLine();
-        ImGui::TextDisabled("/  LIVE COMPANION");
-        ImGui::SameLine();
-        if (ImGui::Button("PLAY DOTA 2", ImVec2(120, 27))) LaunchDota2();
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", g_launchStatus.c_str());
-        ImGui::SameLine(ImGui::GetWindowWidth() - 142.0f);
         const bool liveConnected = s.connected && s.lastPacket.time_since_epoch().count() != 0 &&
             (std::chrono::steady_clock::now() - s.lastPacket) < std::chrono::seconds(5);
+
+        // YouTube-inspired desktop shell: persistent left navigation + top command bar.
+        ImGui::BeginChild("left_navigation", ImVec2(184.0f, 0.0f), true);
+        ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "◉  DOTAHELPER");
+        ImGui::TextDisabled("BY PEELL");
+        ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
+        const char* navLabels[] = { "⌂  Главная", "⚔  Драфт и мета", "◈  Тренер", "▣  VPK моды", "⚙  Настройки" };
+        for (int tab = 0; tab < IM_ARRAYSIZE(navLabels); ++tab) {
+            if (g_activeTab == tab) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(g_accent[0] * 0.36f, g_accent[1] * 0.36f, g_accent[2] * 0.36f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1));
+            }
+            if (ImGui::Button(navLabels[tab], ImVec2(-1.0f, 39.0f))) g_activeTab = tab;
+            if (g_activeTab == tab) ImGui::PopStyleColor(2);
+            ImGui::Spacing();
+        }
+        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 92.0f);
+        ImGui::Separator();
+        ImGui::TextDisabled("CONNECTION");
         ImGui::TextColored(liveConnected ? ImVec4(0.30f,0.86f,0.68f,1) : ImVec4(0.95f,0.66f,0.30f,1),
             "%s", liveConnected ? "● CONNECTED" : "● WAITING");
-        ImGui::Spacing();
-        const char* appTabs[] = { "OVERVIEW", "DRAFT & META", "COACH", "VPK MANAGER", "SETTINGS" };
-        const float tabWidth = (ImGui::GetContentRegionAvail().x - 4.0f * ImGui::GetStyle().ItemSpacing.x) / 5.0f;
-        for (int tab = 0; tab < IM_ARRAYSIZE(appTabs); ++tab) {
-            if (tab > 0) ImGui::SameLine();
-            if (g_activeTab == tab) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(g_accent[0] * 0.42f, g_accent[1] * 0.42f, g_accent[2] * 0.42f, 1.0f));
-            if (ImGui::Button(appTabs[tab], ImVec2(tabWidth, 34.0f))) g_activeTab = tab;
-            if (g_activeTab == tab) ImGui::PopStyleColor();
-        }
-        ImGui::Separator();
+        ImGui::TextDisabled("GSI 127.0.0.1:3000");
+        ImGui::EndChild();
+        ImGui::SameLine(0.0f, 14.0f);
+        ImGui::BeginChild("main_workspace", ImVec2(0.0f, 0.0f), false);
+        ImGui::BeginChild("top_command_bar", ImVec2(0.0f, 58.0f), true);
+        ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "DOTA 2 COMPANION");
+        ImGui::SameLine();
+        ImGui::TextDisabled("/  %s", (const char*[]){"OVERVIEW","DRAFT & META","COACH","VPK MANAGER","SETTINGS"}[g_activeTab]);
+        ImGui::SameLine(ImGui::GetWindowWidth() - 270.0f);
+        if (ImGui::Button("▶  PLAY DOTA 2", ImVec2(142.0f, 30.0f))) LaunchDota2();
+        ImGui::SameLine();
+        ImGui::TextColored(liveConnected ? ImVec4(0.30f,0.86f,0.68f,1) : ImVec4(0.95f,0.66f,0.30f,1),
+            "%s", liveConnected ? "● LIVE" : "● OFFLINE");
+        ImGui::EndChild();
         ImGui::Spacing();
         if (g_activeTab == 0) {
         ImGui::BeginChild("player_card", ImVec2(0, 62), true);
@@ -1083,6 +1098,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         }
         }
         ImGui::TextDisabled("F7  Hide / show     |     GSI  127.0.0.1:3000");
+        ImGui::EndChild(); // main_workspace
         ImGui::End();
         ImGui::Render();
         const float clear[4] = {0,0,0,1};
