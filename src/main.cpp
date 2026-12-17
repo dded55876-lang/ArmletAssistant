@@ -710,7 +710,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::Separator();
         ImGui::Spacing();
         if (g_activeTab == 0) {
-        ImGui::BeginChild("player_card"        ImGui::BeginChild("player_card"        ImGui::Spacing();
         ImGui::BeginChild("player_card", ImVec2(0, 62), true);
         ImGui::TextDisabled("CURRENT PLAYER");
         ImGui::Text("%s", s.player.c_str());
