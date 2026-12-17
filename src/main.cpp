@@ -33,9 +33,15 @@ struct GameState {
     std::string player = "—";
     std::string team = "";
     int health = -1, maxHealth = -1, mana = -1, maxMana = -1, level = -1;
-    int gold = -1, gpm = -1, xpm = -1, estimatedNetWorth = -1, unknownItemCount = 0;
+    int gold = -1, reliableGold = -1, unreliableGold = -1;
+    int gpm = -1, xpm = -1, estimatedNetWorth = -1, unknownItemCount = 0;
+    int kills = -1, deaths = -1, assists = -1, lastHits = -1, denies = -1;
+    int buybackCost = -1, buybackCooldown = -1, respawnSeconds = -1;
     int gameTime = -1;
+    bool heroAlive = false, heroAliveKnown = false;
+    bool silenced = false, stunned = false, disarmed = false, magicImmune = false, smoked = false;
     bool connected = false;
+    std::chrono::steady_clock::time_point lastPacket{};
     std::string lastUpdate = "No data received";
 };
 static GameState g_state;
@@ -56,6 +62,8 @@ static armlet_coach::RhythmTimer g_armletRhythmTimer;
 static int g_lastWisdomMark = -1;
 static std::chrono::steady_clock::time_point g_wisdomNoticeUntil{};
 static char g_enemyDraft[256] = "";
+static char g_allyDraft[256] = "";
+static int g_preferredRole = 0;
 
 static std::wstring AppConfigPath() {
     wchar_t path[MAX_PATH]{};
@@ -186,6 +194,18 @@ static int JsonInt(const std::string& body, const std::string& key, int fallback
     while (p < body.size() && std::isspace((unsigned char)body[p])) ++p;
     try { return std::stoi(body.substr(p)); } catch (...) { return fallback; }
 }
+static bool JsonBool(const std::string& body, const std::string& key, bool fallback = false) {
+    const std::string needle = "\"" + key + "\"";
+    auto p = body.find(needle);
+    if (p == std::string::npos) return fallback;
+    p = body.find(':', p + needle.size());
+    if (p == std::string::npos) return fallback;
+    ++p;
+    while (p < body.size() && std::isspace((unsigned char)body[p])) ++p;
+    if (body.compare(p, 4, "true") == 0) return true;
+    if (body.compare(p, 5, "false") == 0) return false;
+    return fallback;
+}
 static void ParseGsi(const std::string& body) {
     GameState next;
     next.connected = true;
@@ -207,9 +227,29 @@ static void ParseGsi(const std::string& body) {
             next.maxMana = JsonInt(playerObj, "max_mana");
             next.level = JsonInt(playerObj, "level");
             next.gold = JsonInt(playerObj, "gold");
+            next.reliableGold = JsonInt(playerObj, "gold_reliable");
+            next.unreliableGold = JsonInt(playerObj, "gold_unreliable");
             next.gpm = JsonInt(playerObj, "gold_per_min");
             next.xpm = JsonInt(playerObj, "xp_per_min");
+            next.kills = JsonInt(playerObj, "kills");
+            next.deaths = JsonInt(playerObj, "deaths");
+            next.assists = JsonInt(playerObj, "assists");
+            next.lastHits = JsonInt(playerObj, "last_hits");
+            next.denies = JsonInt(playerObj, "denies");
+            next.buybackCost = JsonInt(playerObj, "buyback_cost");
+            next.buybackCooldown = JsonInt(playerObj, "buyback_cooldown");
+            next.respawnSeconds = JsonInt(playerObj, "respawn_seconds");
         }
+    }
+    const std::string heroObj = JsonObject(body, "hero");
+    if (!heroObj.empty()) {
+        next.heroAliveKnown = heroObj.find("\"alive\"") != std::string::npos;
+        next.heroAlive = JsonBool(heroObj, "alive", false);
+        next.silenced = JsonBool(heroObj, "silenced", false);
+        next.stunned = JsonBool(heroObj, "stunned", false);
+        next.disarmed = JsonBool(heroObj, "disarmed", false);
+        next.magicImmune = JsonBool(heroObj, "magicimmune", false);
+        next.smoked = JsonBool(heroObj, "smoked", false);
     }
     // GSI has no authoritative net-worth field; estimate current gold + known item costs.
     const std::string itemsObj = JsonObject(body, "items");
@@ -227,6 +267,7 @@ static void ParseGsi(const std::string& body) {
     }
     if (next.map.empty()) next.map = "Dota 2";
     next.lastUpdate = "Receiving live GSI data";
+    next.lastPacket = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(g_stateMutex);
     if (next.gameTime >= 0 && g_state.gameTime >= 0 && next.gameTime < g_state.gameTime) {
         g_lastWisdomMark = -1;
@@ -443,8 +484,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::SameLine();
         ImGui::TextDisabled("/  LIVE COMPANION");
         ImGui::SameLine(ImGui::GetWindowWidth() - 142.0f);
-        ImGui::TextColored(s.connected ? ImVec4(0.30f,0.86f,0.68f,1) : ImVec4(0.95f,0.66f,0.30f,1),
-            "%s", s.connected ? "● CONNECTED" : "● WAITING");
+        const bool liveConnected = s.connected && s.lastPacket.time_since_epoch().count() != 0 &&
+            (std::chrono::steady_clock::now() - s.lastPacket) < std::chrono::seconds(5);
+        ImGui::TextColored(liveConnected ? ImVec4(0.30f,0.86f,0.68f,1) : ImVec4(0.95f,0.66f,0.30f,1),
+            "%s", liveConnected ? "● CONNECTED" : "● WAITING");
         ImGui::Spacing();
         ImGui::BeginChild("player_card", ImVec2(0, 62), true);
         ImGui::TextDisabled("CURRENT PLAYER");
@@ -462,7 +505,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             const int nextMark = ((s.gameTime / 420) + 1) * 420;
             const int remaining = nextMark - s.gameTime;
             ImGui::Text("GAME TIME  %02d:%02d", s.gameTime / 60, s.gameTime % 60);
-            ImGui::TextColored(ImVec4(0.55f,0.82f,1.0f,1), "Shrine of Wisdom: %02d:%02d remaining", remaining / 60, remaining % 60);
+            ImGui::TextColored(ImVec4(0.55f,0.82f,1.0f,1), "Wisdom Rune schedule: %02d:%02d remaining", remaining / 60, remaining % 60);
         } else {
             ImGui::TextDisabled("Game clock: waiting for GSI map data");
         }
@@ -470,8 +513,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.18f,0.29f,0.13f,0.98f));
             ImGui::BeginChild("wisdom_alert", ImVec2(0,48), true);
-            ImGui::TextColored(ImVec4(0.78f,1.0f,0.52f,1), "WISDOM SHRINE — CHECK NOW!");
-            ImGui::TextDisabled("Scheduled activation. Enemy contest can delay it.");
+            ImGui::TextColored(ImVec4(0.78f,1.0f,0.52f,1), "WISDOM RUNE — SCHEDULE CHECK");
+            ImGui::TextDisabled("Schedule reminder only; GSI does not confirm rune pickup.");
             ImGui::EndChild();
             ImGui::PopStyleColor();
         }
@@ -505,9 +548,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         } else {
             ImGui::TextDisabled("Side is not known yet; waiting for GSI.");
         }
-        ImGui::TextDisabled("Enemy heroes, comma-separated (example: Axe, Pudge, Shadow Fiend)");
+        ImGui::TextDisabled("Enemy heroes visible to you, entered manually (comma-separated).");
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputText("##enemy_draft", g_enemyDraft, sizeof(g_enemyDraft));
+        ImGui::InputText("Enemy picks##enemy_draft", g_enemyDraft, sizeof(g_enemyDraft));
+        ImGui::TextDisabled("Your known allies (optional; manual input, not fetched from hidden draft data).");
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputText("Ally picks##ally_draft", g_allyDraft, sizeof(g_allyDraft));
+        const char* roles[] = { "Any role", "Carry", "Mid", "Offlane", "Soft Support", "Hard Support" };
+        ImGui::SetNextItemWidth(190.0f);
+        ImGui::Combo("Preferred role", &g_preferredRole, roles, IM_ARRAYSIZE(roles));
+        if (g_allyDraft[0] != '\0')
+            ImGui::TextDisabled("Allied draft context: %s", g_allyDraft);
+        ImGui::TextDisabled("Role is a planning preference; current counter ranking is not role-filtered.");
         if (ImGui::Button("ANALYZE ENEMY DRAFT", ImVec2(190, 30)) && g_enemyDraft[0] != '\0' && !meta.loading) {
             const std::string draft = g_enemyDraft;
             std::thread([draft] { dotabuff::RefreshCounters(draft); }).detach();
@@ -544,6 +596,37 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::TextDisabled("Estimate excludes %d unknown item(s).", s.unknownItemCount);
         else
             ImGui::TextDisabled("Net worth estimate = current gold + known item costs.");
+        ImGui::EndChild();
+        ImGui::Separator();
+        ImGui::Text("LIVE COMPANION  /  MATCH STATUS");
+        ImGui::BeginChild("live_status_card", ImVec2(0, 112), true);
+        if (s.kills >= 0 && s.deaths >= 0 && s.assists >= 0)
+            ImGui::TextColored(ImVec4(0.92f,0.82f,0.48f,1), "K / D / A    %d / %d / %d", s.kills, s.deaths, s.assists);
+        else ImGui::TextDisabled("K / D / A    Waiting for GSI player stats");
+        if (s.lastHits >= 0 || s.denies >= 0)
+            ImGui::Text("Last hits  %d     Denies  %d", s.lastHits, s.denies);
+        else ImGui::TextDisabled("Last hits / denies  —");
+        if (s.buybackCost >= 0 || s.buybackCooldown > 0) {
+            if (s.buybackCooldown > 0)
+                ImGui::TextColored(ImVec4(0.98f,0.60f,0.38f,1), "Buyback cooldown  %d sec", s.buybackCooldown);
+            else if (s.gold >= s.buybackCost && s.buybackCost >= 0)
+                ImGui::TextColored(ImVec4(0.42f,0.86f,0.62f,1), "Buyback cost  %d  / gold available", s.buybackCost);
+            else if (s.buybackCost >= 0)
+                ImGui::Text("Buyback cost  %d", s.buybackCost);
+        } else ImGui::TextDisabled("Buyback data  —");
+        if (s.respawnSeconds > 0)
+            ImGui::TextColored(ImVec4(0.98f,0.60f,0.38f,1), "Respawn in  %d sec", s.respawnSeconds);
+        else if (s.heroAliveKnown)
+            ImGui::TextColored(s.heroAlive ? ImVec4(0.42f,0.86f,0.62f,1) : ImVec4(0.98f,0.60f,0.38f,1),
+                "%s", s.heroAlive ? "Hero alive" : "Hero dead");
+        if (s.silenced || s.stunned || s.disarmed || s.magicImmune || s.smoked) {
+            ImGui::TextDisabled("Hero state:");
+            if (s.silenced) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1,0.55f,0.42f,1), "SILENCED"); }
+            if (s.stunned) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1,0.55f,0.42f,1), "STUNNED"); }
+            if (s.disarmed) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1,0.72f,0.40f,1), "DISARMED"); }
+            if (s.magicImmune) { ImGui::SameLine(); ImGui::TextColored(ImVec4(0.55f,0.75f,1,1), "MAGIC IMMUNE"); }
+            if (s.smoked) { ImGui::SameLine(); ImGui::TextColored(ImVec4(0.65f,0.65f,0.75f,1), "SMOKED"); }
+        }
         ImGui::EndChild();
         ImGui::Text("VITALS");
         if (s.health >= 0 && s.maxHealth > 0) {
@@ -584,7 +667,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::Separator();
         ImGui::Text("FEATURES");
         if (ImGui::Checkbox("Auto launch and close with Dota 2", &g_autoWithDota)) SaveAppSettings();
-        if (ImGui::Checkbox("Wisdom Shrine alerts (sound + overlay)", &g_wisdomAlerts)) SaveAppSettings();
+        if (ImGui::Checkbox("Wisdom Rune schedule reminders (sound + overlay)", &g_wisdomAlerts)) SaveAppSettings();
         if (ImGui::Checkbox("Armlet practice coach (visual hints)", &g_showArmletCoach)) SaveAppSettings();
         if (g_showArmletCoach) {
             ImGui::TextDisabled("ARMLET COACH  /  MANUAL TRAINING");
