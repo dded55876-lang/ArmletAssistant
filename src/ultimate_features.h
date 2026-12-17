@@ -14,6 +14,7 @@ struct LiveSample {
     int health = -1;
     int lastHits = -1;
     int denies = -1;
+    int deaths = -1;
 };
 
 struct AnalyticsSnapshot {
