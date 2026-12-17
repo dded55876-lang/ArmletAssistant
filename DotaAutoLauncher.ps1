@@ -1,8 +1,8 @@
 $ErrorActionPreference = "SilentlyContinue"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Overlay = Join-Path $Here "ArmletAssistant.exe"
+$Overlay = Join-Path $Here "DotaHelperByPeell.exe"
 $Settings = Join-Path $Here "ArmletAssistant.ini"
-$Log = Join-Path $Here "ArmletAssistant-launcher.log"
+$Log = Join-Path $Here "DotaHelperByPeell-launcher.log"
 $Mutex = $null
 $MutexOwned = $false
 
@@ -22,13 +22,13 @@ function Get-AutoWithDota {
     } catch { return $true }
 }
 function Test-OverlayRunning {
-    return [bool](Get-Process -Name "ArmletAssistant" -ErrorAction SilentlyContinue | Select-Object -First 1)
+    return [bool](Get-Process -Name "DotaHelperByPeell" -ErrorAction SilentlyContinue | Select-Object -First 1)
 }
 
 if (!(Test-Path $Overlay)) { Write-LauncherLog "Overlay executable missing: $Overlay"; exit 2 }
 
 try {
-    $Mutex = New-Object System.Threading.Mutex($false, "Local\ArmletAssistant-Dota-Watcher")
+    $Mutex = New-Object System.Threading.Mutex($false, "Local\DotaHelperByPeell-Dota-Watcher")
     try { $MutexOwned = $Mutex.WaitOne(0, $false) } catch [System.Threading.AbandonedMutexException] { $MutexOwned = $true }
     if (!$MutexOwned) { exit 0 }
 
