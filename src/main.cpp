@@ -20,6 +20,7 @@
 #include "imgui_impl_dx11.h"
 #include "armlet_coach.h"
 #include "dotabuff_meta.h"
+#include "ultimate_features.h"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -64,6 +65,19 @@ static std::chrono::steady_clock::time_point g_wisdomNoticeUntil{};
 static char g_enemyDraft[256] = "";
 static char g_allyDraft[256] = "";
 static int g_preferredRole = 0;
+static ultimate::SessionAnalytics g_analytics;
+static unsigned g_buildThreats = 0;
+static int g_buildRole = 0;
+static bool g_showBuildAdvisor = true;
+static bool g_showAnalytics = true;
+static bool g_showPersonalCoach = true;
+static bool g_compactDensity = false;
+static int g_draftWinCondition = 0;
+static bool g_draftNeedsInitiation = false;
+static bool g_draftNeedsFrontline = false;
+static bool g_draftNeedsDisable = false;
+static bool g_draftNeedsWaveclear = false;
+static char g_draftPlanNotes[192] = "";
 
 static std::wstring AppConfigPath() {
     wchar_t path[MAX_PATH]{};
@@ -281,6 +295,11 @@ static void ParseGsi(const std::string& body) {
             Beep(1450, 220);
         }
     }
+    ultimate::LiveSample sample;
+    sample.gameTime = next.gameTime; sample.gpm = next.gpm; sample.xpm = next.xpm;
+    sample.gold = next.gold; sample.health = next.health; sample.lastHits = next.lastHits;
+    sample.denies = next.denies;
+    g_analytics.Record(sample);
     g_state = std::move(next);
 }
 static void GsiServer() {
@@ -449,6 +468,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::GetIO().FontGlobalScale = g_uiScale;
         ImGuiStyle& liveStyle = ImGui::GetStyle();
         liveStyle.Alpha = g_uiOpacity;
+        liveStyle.WindowPadding = g_compactDensity ? ImVec2(12, 10) : ImVec2(20, 18);
+        liveStyle.ItemSpacing = g_compactDensity ? ImVec2(7, 6) : ImVec2(11, 10);
         ImVec4* liveColors = liveStyle.Colors;
         if (g_theme == 1) {
             liveColors[ImGuiCol_WindowBg] = ImVec4(0.055f,0.035f,0.085f,0.97f);
@@ -479,7 +500,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         liveColors[ImGuiCol_HeaderHovered] = ImVec4(accent.x * 0.42f, accent.y * 0.42f, accent.z * 0.42f, 1.0f);
         ImGui::Begin("DOTAHELPER  /  PEELL", nullptr, ImGuiWindowFlags_NoCollapse);
         GameState s;
-        { std::lock_guard<std::mutex> lock(g_stateMutex); s = g_state; }
+        ultimate::AnalyticsSnapshot analytics;
+        { std::lock_guard<std::mutex> lock(g_stateMutex); s = g_state; analytics = g_analytics.GetSnapshot(); }
         ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "DOTAHELPER BY PEELL");
         ImGui::SameLine();
         ImGui::TextDisabled("/  LIVE COMPANION");
@@ -559,7 +581,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::Combo("Preferred role", &g_preferredRole, roles, IM_ARRAYSIZE(roles));
         if (g_allyDraft[0] != '\0')
             ImGui::TextDisabled("Allied draft context: %s", g_allyDraft);
-        ImGui::TextDisabled("Role is a planning preference; current counter ranking is not role-filtered.");
+        ImGui::TextDisabled("Role is a planning preference; Dotabuff matchup tables do not expose reliable role-filtered counters.");
+        if (ImGui::CollapsingHeader("Draft Lab 3.0 / team plan")) {
+            const char* conditions[] = { "Balanced", "Early pressure", "Team fight", "Pick-off", "Late game" };
+            ImGui::Combo("Win condition", &g_draftWinCondition, conditions, IM_ARRAYSIZE(conditions));
+            ImGui::TextDisabled("Manual composition checklist — not inferred from hidden picks.");
+            ImGui::Checkbox("Need initiation", &g_draftNeedsInitiation);
+            ImGui::SameLine(); ImGui::Checkbox("Need frontline", &g_draftNeedsFrontline);
+            ImGui::Checkbox("Need reliable disable", &g_draftNeedsDisable);
+            ImGui::SameLine(); ImGui::Checkbox("Need wave clear", &g_draftNeedsWaveclear);
+            ImGui::SetNextItemWidth(-1);
+            ImGui::InputText("Team plan notes", g_draftPlanNotes, sizeof(g_draftPlanNotes));
+            const char* plans[] = { "Balance damage and control", "Group for early objectives", "Play around team-fight cooldowns", "Create pick-off opportunities", "Protect scaling cores and extend safely" };
+            ImGui::TextWrapped("Planning prompt: %s", plans[g_draftWinCondition]);
+        }
         if (ImGui::Button("ANALYZE DRAFT", ImVec2(170, 30)) &&
             (g_enemyDraft[0] != '\0' || g_allyDraft[0] != '\0') && !meta.loading) {
             const std::string draft = g_enemyDraft;
@@ -593,6 +628,49 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::TextDisabled("Allied synergy data will appear when Dotabuff Best With pages are available.");
         }
         ImGui::Spacing();
+        if (g_showAnalytics && ImGui::CollapsingHeader("Live Match Analytics 2.0", ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::TextDisabled("Local session samples from GSI; history is kept in memory for this session only.");
+            ImGui::Text("Session: %d min  |  Samples: %d", analytics.sessionSeconds / 60, (int)analytics.samples.size());
+            ImGui::Text("Peak GPM: %s%d   Peak XPM: %s%d", analytics.bestGpm >= 0 ? "" : "—", analytics.bestGpm >= 0 ? analytics.bestGpm : 0, analytics.bestXpm >= 0 ? "" : "—", analytics.bestXpm >= 0 ? analytics.bestXpm : 0);
+            std::vector<float> gpmPlot, xpmPlot;
+            for (const auto& point : analytics.samples) { if (point.gpm >= 0) gpmPlot.push_back((float)point.gpm); if (point.xpm >= 0) xpmPlot.push_back((float)point.xpm); }
+            if (gpmPlot.size() > 1) ImGui::PlotLines("GPM trend", gpmPlot.data(), (int)gpmPlot.size(), 0, nullptr, 0.0f, 900.0f, ImVec2(0, 52));
+            if (xpmPlot.size() > 1) ImGui::PlotLines("XPM trend", xpmPlot.data(), (int)xpmPlot.size(), 0, nullptr, 0.0f, 1000.0f, ImVec2(0, 52));
+            if (analytics.samples.size() > 1) {
+                const auto& first = analytics.samples.front(); const auto& last = analytics.samples.back();
+                if (first.lastHits >= 0 && last.lastHits >= 0) ImGui::Text("Last hits gained in tracked window: %d", (std::max)(0, last.lastHits - first.lastHits));
+                if (first.gold >= 0 && last.gold >= 0) ImGui::Text("Current gold change in tracked window: %+d", last.gold - first.gold);
+            }
+        }
+        if (g_showPersonalCoach && ImGui::CollapsingHeader("Personal Coach 2.0", ImGuiTreeNodeFlags_DefaultOpen)) {
+            ultimate::LiveSample coachSample; coachSample.gameTime=s.gameTime; coachSample.gpm=s.gpm; coachSample.xpm=s.xpm;
+            coachSample.gold=s.gold; coachSample.health=s.health; coachSample.lastHits=s.lastHits; coachSample.denies=s.denies;
+            const auto tips = ultimate::BuildCoachTips(coachSample, s.heroAlive, s.respawnSeconds);
+            for (const auto& tip : tips) {
+                ImGui::BulletText("%s", tip.title.c_str());
+                ImGui::Indent(); ImGui::TextWrapped("%s", tip.detail.c_str()); ImGui::Unindent();
+            }
+            ImGui::TextDisabled("Coaching uses simple session heuristics, not pro-player benchmarks or replay-level event analysis.");
+        }
+        if (g_showBuildAdvisor && ImGui::CollapsingHeader("Smart Build Advisor 2.0", ImGuiTreeNodeFlags_DefaultOpen)) {
+            const char* buildRoles[] = { "Any role", "Carry", "Mid", "Offlane", "Soft Support", "Hard Support" };
+            ImGui::Combo("Build role", &g_buildRole, buildRoles, IM_ARRAYSIZE(buildRoles));
+            ImGui::TextDisabled("Select threats present in the enemy lineup; suggestions are situational item ideas, not a fixed build order.");
+            bool magic = (g_buildThreats & ultimate::BurstMagic) != 0;
+            bool physical = (g_buildThreats & ultimate::PhysicalDamage) != 0;
+            bool disable = (g_buildThreats & ultimate::HeavyDisable) != 0;
+            bool healing = (g_buildThreats & ultimate::Healing) != 0;
+            bool mobile = (g_buildThreats & ultimate::MobileTargets) != 0;
+            if (ImGui::Checkbox("Burst magic", &magic)) { if (magic) g_buildThreats |= ultimate::BurstMagic; else g_buildThreats &= ~ultimate::BurstMagic; }
+            ImGui::SameLine(); if (ImGui::Checkbox("Physical damage", &physical)) { if (physical) g_buildThreats |= ultimate::PhysicalDamage; else g_buildThreats &= ~ultimate::PhysicalDamage; }
+            if (ImGui::Checkbox("Heavy disables", &disable)) { if (disable) g_buildThreats |= ultimate::HeavyDisable; else g_buildThreats &= ~ultimate::HeavyDisable; }
+            ImGui::SameLine(); if (ImGui::Checkbox("Healing / sustain", &healing)) { if (healing) g_buildThreats |= ultimate::Healing; else g_buildThreats &= ~ultimate::Healing; }
+            if (ImGui::Checkbox("Mobile targets", &mobile)) { if (mobile) g_buildThreats |= ultimate::MobileTargets; else g_buildThreats &= ~ultimate::MobileTargets; }
+            const auto items = ultimate::RecommendItems(g_buildRole, g_buildThreats);
+            for (const auto& item : items) { ImGui::BulletText("%s", item.name); ImGui::Indent(); ImGui::TextWrapped("%s", item.purpose); ImGui::Unindent(); }
+            if (items.empty()) ImGui::TextDisabled("No suggestions match this role/threat combination. Try Any role or select another threat.");
+            ImGui::TextDisabled("Verify item effects, costs and patch relevance in the current Dota 2 version before buying.");
+        }
         ImGui::Separator();
         ImGui::Text("PLAYER ECONOMY  /  DOTA PLUS STYLE");
         ImGui::BeginChild("economy_card", ImVec2(0, 86), true);
@@ -659,7 +737,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         } else ImGui::TextDisabled("MANA Waiting for player data");
         ImGui::Separator();
         ImGui::Separator();
-        ImGui::Text("APPEARANCE");
+        ImGui::Text("APPEARANCE  /  OVERLAY LAYOUT");
+        ImGui::Checkbox("Compact interface spacing", &g_compactDensity);
+        ImGui::Checkbox("Show Live Match Analytics", &g_showAnalytics);
+        ImGui::Checkbox("Show Personal Coach", &g_showPersonalCoach);
+        ImGui::Checkbox("Show Smart Build Advisor", &g_showBuildAdvisor);
+        ImGui::TextDisabled("Panel visibility and compact spacing are session settings in this prototype.");
         ImGui::TextDisabled("Make the companion feel like your own.");
         const char* themes[] = { "Ocean Teal", "Royal Purple", "Graphite" };
         if (ImGui::Combo("Base theme", &g_theme, themes, IM_ARRAYSIZE(themes))) SaveAppSettings();
