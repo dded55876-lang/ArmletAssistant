@@ -4,6 +4,7 @@ $InstallRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Exe = Join-Path $InstallRoot "DotaHelperByPeell.exe"
 $Watcher = Join-Path $InstallRoot "DotaAutoLauncher.ps1"
 $Config = Join-Path $InstallRoot "gamestate_integration_armletassistant.cfg"
+$OverlayConfig = Join-Path $InstallRoot "gamestate_integration_overplus.cfg"
 $TaskName = "DotaHelperByPeell-Dota-AutoLaunch"
 $LegacyTaskName = "ArmletAssistant-Dota-AutoLaunch"
 
@@ -38,13 +39,14 @@ if (!(Test-Path $Exe)) { throw "DotaHelperByPeell.exe is missing from $InstallRo
 Unregister-ScheduledTask -TaskName $LegacyTaskName -Confirm:$false -ErrorAction SilentlyContinue
 $legacyStartup = Join-Path ([Environment]::GetFolderPath("Startup")) "ArmletAssistant Dota Watcher.lnk"
 if (Test-Path $legacyStartup) { Remove-Item -LiteralPath $legacyStartup -Force }
-if (!(Test-Path $Watcher) -or !(Test-Path $Config)) { throw "Installer files are incomplete." }
+if (!(Test-Path $Watcher) -or !(Test-Path $Config) -or !(Test-Path $OverlayConfig)) { throw "Installer files are incomplete." }
 
 $dota = Find-DotaFolder
 if ($dota) {
     $gsi = Join-Path $dota "cfg\gamestate_integration"
     New-Item -ItemType Directory -Force -Path $gsi | Out-Null
     Copy-Item -LiteralPath $Config -Destination (Join-Path $gsi "gamestate_integration_armletassistant.cfg") -Force
+    Copy-Item -LiteralPath $OverlayConfig -Destination (Join-Path $gsi "gamestate_integration_overplus.cfg") -Force
 } else {
     Write-Warning "Dota 2 was not found in Steam libraries. GSI config is kept in the app folder."
 }
