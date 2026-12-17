@@ -15,6 +15,11 @@
 #include <cctype>
 #include <regex>
 #include <unordered_map>
+#include <filesystem>
+#include <fstream>
+#include <cstdlib>
+#include <ctime>
+#include <shellapi.h>
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
@@ -78,6 +83,9 @@ static bool g_draftNeedsFrontline = false;
 static bool g_draftNeedsDisable = false;
 static bool g_draftNeedsWaveclear = false;
 static char g_draftPlanNotes[192] = "";
+static std::string g_launchStatus = "Steam launch ready";
+static int g_lastHistorySample = -30;
+static std::mutex g_historyMutex;
 
 static std::wstring AppConfigPath() {
     wchar_t path[MAX_PATH]{};
@@ -85,6 +93,44 @@ static std::wstring AppConfigPath() {
     std::wstring full(path);
     const auto slash = full.find_last_of(L"\\/");
     return (slash == std::wstring::npos ? std::wstring(L".\\") : full.substr(0, slash + 1)) + L"ArmletAssistant.ini";
+}
+static std::filesystem::path HistoryFilePath() {
+    wchar_t local[MAX_PATH]{};
+    const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+    std::filesystem::path base = n > 0 && n < MAX_PATH ? std::filesystem::path(local) : std::filesystem::current_path();
+    base /= L"DotaHelperByPeell";
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    return base / L"match_history.csv";
+}
+static void SaveHistorySample(const ultimate::LiveSample& sample) {
+    if (sample.gameTime < 0) return;
+    std::lock_guard<std::mutex> lock(g_historyMutex);
+    if (sample.gameTime < g_lastHistorySample) g_lastHistorySample = -30;
+    if (sample.gameTime - g_lastHistorySample < 30) return;
+    try {
+        const auto path = HistoryFilePath();
+        const bool exists = std::filesystem::exists(path);
+        std::ofstream out(path, std::ios::app);
+        if (!out) return;
+        if (!exists) out << "timestamp,game_time,gpm,xpm,gold,health,last_hits,denies,deaths\n";
+        out << std::time(nullptr) << ',' << sample.gameTime << ',' << sample.gpm << ',' << sample.xpm << ','
+            << sample.gold << ',' << sample.health << ',' << sample.lastHits << ',' << sample.denies << ',' << sample.deaths << '\n';
+        if (out.good()) g_lastHistorySample = sample.gameTime;
+    } catch (...) {}
+}
+static int HistoryRowCount() {
+    try {
+        std::ifstream in(HistoryFilePath());
+        std::string line; int count = 0;
+        while (std::getline(in, line)) if (!line.empty() && line.rfind("timestamp,", 0) != 0) ++count;
+        return count;
+    } catch (...) { return 0; }
+}
+static void LaunchDota2() {
+    HINSTANCE result = ShellExecuteW(nullptr, L"open", L"steam://run/570", nullptr, nullptr, SW_SHOWNORMAL);
+    if ((INT_PTR)result <= 32) g_launchStatus = "Could not open Steam protocol. Start Steam and retry.";
+    else g_launchStatus = "Dota 2 launch requested through Steam.";
 }
 static void LoadAppSettings() {
     const auto path = AppConfigPath();
@@ -300,6 +346,7 @@ static void ParseGsi(const std::string& body) {
     sample.gold = next.gold; sample.health = next.health; sample.lastHits = next.lastHits;
     sample.denies = next.denies; sample.deaths = next.deaths;
     g_analytics.Record(sample);
+    SaveHistorySample(sample);
     g_state = std::move(next);
 }
 static void GsiServer() {
@@ -505,6 +552,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "DOTAHELPER BY PEELL");
         ImGui::SameLine();
         ImGui::TextDisabled("/  LIVE COMPANION");
+        ImGui::SameLine();
+        if (ImGui::Button("PLAY DOTA 2", ImVec2(120, 27))) LaunchDota2();
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", g_launchStatus.c_str());
         ImGui::SameLine(ImGui::GetWindowWidth() - 142.0f);
         const bool liveConnected = s.connected && s.lastPacket.time_since_epoch().count() != 0 &&
             (std::chrono::steady_clock::now() - s.lastPacket) < std::chrono::seconds(5);
@@ -672,6 +723,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::TextDisabled("Verify item effects, costs and patch relevance in the current Dota 2 version before buying.");
         }
         ImGui::Separator();
+        if (ImGui::CollapsingHeader("Match History / Local Analytics", ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::Text("Saved GSI samples: %d", HistoryRowCount());
+            ImGui::TextDisabled("Stored locally in %%LOCALAPPDATA%%\\DotaHelperByPeell\\match_history.csv (one sample every 30 game seconds).");
+        }
         ImGui::Text("PLAYER ECONOMY  /  DOTA PLUS STYLE");
         ImGui::BeginChild("economy_card", ImVec2(0, 86), true);
         if (s.estimatedNetWorth >= 0)
