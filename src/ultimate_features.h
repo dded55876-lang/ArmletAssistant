@@ -85,11 +85,11 @@ inline std::vector<CoachTip> BuildCoachTips(const LiveSample& s, bool heroAlive,
         else if (s.gpm >= 550) tips.push_back({"High income pace", "Your GPM is 550+. Convert the advantage into objectives with your team.", 0});
     }
     if (s.deaths >= 0 && s.deaths >= 5 && minutes >= 15)
-        tips.push_back({"Death review", "You have 5+ deaths. Review the last few deaths for repeated positioning or vision mistakes.", 2);
+        tips.push_back({"Death review", "You have 5+ deaths. Review the last few deaths for repeated positioning or vision mistakes.", 2});
     if (!heroAlive && respawnSeconds > 0)
         tips.push_back({"Use death time", "Check buyback value, next objective timing and where your team can safely defend.", 1});
     if (s.health >= 0 && s.health < 350)
-        tips.push_back({"Low health", "Avoid committing without checking nearby threats and available defensive resources.", 2);
+        tips.push_back({"Low health", "Avoid committing without checking nearby threats and available defensive resources.", 2});
     if (tips.empty())
         tips.push_back({"Stay proactive", "Check the next objective, keep waves pushed safely and spend available gold before the next fight.", 0});
     std::stable_sort(tips.begin(), tips.end(), [](const CoachTip& a, const CoachTip& b) {
