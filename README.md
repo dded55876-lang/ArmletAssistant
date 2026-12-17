@@ -22,6 +22,14 @@ A standalone Windows DX11 overlay for Dota 2 that uses the official Game State I
 - Automatic Radiant/Dire identification from the GSI `player.team` field.
 - Player economy panel: current gold, GPM, XPM (ОПМ), and estimated net worth from current gold plus known inventory item prices.
 
+## Ultimate modules (new prototype features)
+
+- Smart Build Advisor 2.0: role-aware situational item ideas based on manually selected enemy threat types; suggestions are not a fixed build order.
+- Draft Lab 3.0: manual win-condition planning, composition checklist (initiation/frontline/disable/wave clear), and team notes alongside existing Dotabuff counter/synergy data.
+- Live Match Analytics 2.0: in-session GSI samples, GPM/XPM trend plots, peak values, tracked last-hit and current-gold changes. Samples are currently memory-only and reset for a new match.
+- Personal Coach 2.0: lightweight GSI-based prompts for farm pace, economy, deaths, low HP and respawn downtime; not replay analysis or pro benchmarks.
+- Overlay layout controls: compact spacing and visibility toggles for analytics, coach and build panels.
+
 ## Source integrations
 
 ### Armlet Abuse script
