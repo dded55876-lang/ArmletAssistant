@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ArmletAssistantDX11 LANGUAGES CXX)
+project(DotaHelperByPeell LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -10,7 +10,7 @@ FetchContent_Declare(imgui
 )
 FetchContent_MakeAvailable(imgui)
 
-add_executable(ArmletAssistant WIN32
+add_executable(DotaHelperByPeell WIN32
   src/main.cpp
   ${imgui_SOURCE_DIR}/imgui.cpp
   ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -19,9 +19,9 @@ add_executable(ArmletAssistant WIN32
   ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
   ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
 )
-target_include_directories(ArmletAssistant PRIVATE
+target_include_directories(DotaHelperByPeell PRIVATE
   ${imgui_SOURCE_DIR}
   ${imgui_SOURCE_DIR}/backends
 )
-target_link_libraries(ArmletAssistant PRIVATE d3d11 dxgi d3dcompiler ws2_32)
-target_compile_definitions(ArmletAssistant PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(DotaHelperByPeell PRIVATE d3d11 dxgi d3dcompiler ws2_32)
+target_compile_definitions(DotaHelperByPeell PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
