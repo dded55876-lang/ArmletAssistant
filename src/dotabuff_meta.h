@@ -182,9 +182,9 @@ inline std::vector<SynergyStat> ParseBestWith(const std::string& html) {
     auto endSection = html.find("Worst Versus", section);
     if (endSection == std::string::npos) endSection = html.find("Last Updated", section);
     const std::string part = html.substr(section, endSection == std::string::npos ? std::string::npos : endSection - section);
-    const std::regex rowRe(R"rx(<tr[^>]*>([\\s\\S]*?)</tr>)rx", std::regex_constants::icase);
-    const std::regex heroRe(R"rx(<a[^>]*href="/heroes/([^"]+)"[^>]*>([\\s\\S]*?)</a>)rx", std::regex_constants::icase);
-    const std::regex pctRe(R"rx(([0-9]+(?:\\.[0-9]+)?)%)rx");
+    const std::regex rowRe(R"rx(<tr[^>]*>([\s\\S]*?)</tr>)rx", std::regex_constants::icase);
+    const std::regex heroRe(R"rx(<a[^>]*href="/heroes/([^"]+)"[^>]*>([\s\\S]*?)</a>)rx", std::regex_constants::icase);
+    const std::regex pctRe(R"rx(([0-9]+(?:\.[0-9]+)?)%)rx");
     for (std::sregex_iterator it(part.begin(), part.end(), rowRe), end; it != end; ++it) {
         const std::string row = (*it)[1].str();
         std::smatch hero, pct;
@@ -207,8 +207,8 @@ inline void RefreshSynergy(const std::string& allyList) {
     std::stringstream ss(allyList);
     std::string ally;
     while (std::getline(ss, ally, ',')) {
-        const auto first = ally.find_first_not_of(" \\t");
-        const auto last = ally.find_last_not_of(" \\t");
+        const auto first = ally.find_first_not_of(" \t");
+        const auto last = ally.find_last_not_of(" \t");
         if (first == std::string::npos) continue;
         ally = ally.substr(first, last - first + 1);
         const std::string slug = Slugify(ally);
