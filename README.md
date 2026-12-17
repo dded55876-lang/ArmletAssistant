@@ -30,6 +30,9 @@ A standalone Windows DX11 overlay for Dota 2 that uses the official Game State I
 - Personal Coach 2.0: lightweight GSI-based prompts for farm pace, economy, deaths, low HP and respawn downtime; not replay analysis or pro benchmarks.
 - Overlay layout controls: compact spacing and visibility toggles for analytics, coach and build panels.
 
+- Steam Dota 2 launcher: the PLAY DOTA 2 button opens the official Steam protocol for app 570; Steam must be installed and signed in.
+- Persistent match history: GSI samples are appended locally every 30 game seconds to %LOCALAPPDATA%\\DotaHelperByPeell\\match_history.csv; the UI shows the saved sample count.
+
 ## Source integrations
 
 ### Armlet Abuse script
