@@ -1,5 +1,9 @@
 # DotaHelperByPeell
 
+**Author:** Peell  
+**Windows app:** `DotaHelperByPeell.exe`  
+**Installer:** `DotaHelperByPeell_Setup.exe`
+
 > Product direction and migration plan: [docs/PRODUCT_ARCHITECTURE.md](docs/PRODUCT_ARCHITECTURE.md). The current release remains the C++/DX11 GSI prototype; the proposed Tauri application has not been implemented yet.
 
 A standalone Windows DX11 overlay for Dota 2 that uses the official Game State Integration (GSI) feed on localhost. It does not inject into Dota 2, inspect its process memory, or automate gameplay input.
@@ -29,7 +33,7 @@ The supplied SilkMemory project includes a DLL injector, process-memory scanner,
 
 ## Build
 
-Use Windows 10/11 with Visual Studio 2022 C++ tools and CMake 3.20+. The GitHub Actions workflow builds the x64 Release executable and packages `dist/DotaHelperByPeell_Setup.exe`.
+Use Windows 10/11 with Visual Studio 2022 C++ tools and CMake 3.20+. The GitHub Actions workflow builds the x64 Release executable as `DotaHelperByPeell.exe` and packages `dist/DotaHelperByPeell_Setup.exe`. The existing install directory and settings filename are retained to support in-place upgrades and preserve preferences.
 
 ## GSI
 
