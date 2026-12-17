@@ -576,12 +576,18 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     if (ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam)) return 1;
     switch (msg) {
     case WM_SIZE:
-        if (g_device && wParam != SIZE_MINIMIZED) {
+        if (g_device && wParam != SIZE_MINIMIZED && LOWORD(lParam) > 0 && HIWORD(lParam) > 0) {
             CleanupRenderTarget();
-            g_swapChain->ResizeBuffers(0, (UINT)LOWORD(lParam), (UINT)HIWORD(lParam), DXGI_FORMAT_UNKNOWN, 0);
-            CreateRenderTarget();
+            if (SUCCEEDED(g_swapChain->ResizeBuffers(0, (UINT)LOWORD(lParam), (UINT)HIWORD(lParam), DXGI_FORMAT_UNKNOWN, 0)))
+                CreateRenderTarget();
         }
         return 0;
+    case WM_GETMINMAXINFO: {
+        auto* limits = reinterpret_cast<MINMAXINFO*>(lParam);
+        limits->ptMinTrackSize.x = 520;
+        limits->ptMinTrackSize.y = 420;
+        return 0;
+    }
     case WM_DESTROY: PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(hWnd, msg, wParam, lParam);
@@ -592,12 +598,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     WNDCLASSEXW wc{ sizeof(wc), CS_CLASSDC, WndProc, 0, 0, instance, nullptr, nullptr, nullptr, nullptr,
                     L"DotaHelperByPeellOverlay", nullptr };
     RegisterClassExW(&wc);
-    // Color-key transparency: the black clear color is transparent. This is a separate overlay window,
-    // not injected into Dota 2 and does not read or modify the game's process memory.
-    g_hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
-        wc.lpszClassName, L"DotaHelperByPeell", WS_POPUP,
-        40, 40, 580, 760, nullptr, nullptr, wc.hInstance, nullptr);
-    SetLayeredWindowAttributes(g_hwnd, RGB(0,0,0), 0, LWA_COLORKEY);
+    // Standalone desktop application window (not an in-game overlay).
+    // Standard Windows frame provides title bar, minimize/maximize and user resizing.
+    g_hwnd = CreateWindowExW(0,
+        wc.lpszClassName, L"DotaHelperByPeell",
+        WS_OVERLAPPEDWINDOW,
+        CW_USEDEFAULT, CW_USEDEFAULT, 920, 760,
+        nullptr, nullptr, wc.hInstance, nullptr);
     if (!CreateDeviceD3D(g_hwnd)) {
         CleanupDeviceD3D(); DestroyWindow(g_hwnd); g_running = false;
         closesocket(INVALID_SOCKET); if (gsi.joinable()) gsi.detach(); return 1;
@@ -647,8 +654,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
-        ImGui::SetNextWindowPos(ImVec2(0,0), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(560.0f, 720.0f), ImGuiCond_Always);
+        const ImVec2 clientSize = ImGui::GetIO().DisplaySize;
+        ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(clientSize, ImGuiCond_Always);
         ImGui::GetIO().FontGlobalScale = g_uiScale;
         ImGuiStyle& liveStyle = ImGui::GetStyle();
         liveStyle.Alpha = g_uiOpacity;
