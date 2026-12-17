@@ -547,7 +547,8 @@ static void GsiServer() {
         auto split = request.find("\r\n\r\n");
         if (split != std::string::npos) {
             auto body = request.substr(split + 4);
-            ParseGsi(body);\n            ForwardGsiToElectron(body);
+            ParseGsi(body);
+            ForwardGsiToElectron(body);
         }
         const char response[] = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK";
         send(client, response, (int)sizeof(response)-1, 0);
