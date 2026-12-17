@@ -721,10 +721,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::EndChild();
         ImGui::SameLine(0.0f, 14.0f);
         ImGui::BeginChild("main_workspace", ImVec2(0.0f, 0.0f), false);
+        const char* sectionNames[] = { "OVERVIEW", "DRAFT & META", "COACH", "VPK MANAGER", "SETTINGS" };
         ImGui::BeginChild("top_command_bar", ImVec2(0.0f, 58.0f), true);
         ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "DOTA 2 COMPANION");
         ImGui::SameLine();
-        ImGui::TextDisabled("/  %s", (const char*[]){"OVERVIEW","DRAFT & META","COACH","VPK MANAGER","SETTINGS"}[g_activeTab]);
+        ImGui::TextDisabled("/  %s", sectionNames[g_activeTab]);
         ImGui::SameLine(ImGui::GetWindowWidth() - 270.0f);
         if (ImGui::Button("▶  PLAY DOTA 2", ImVec2(142.0f, 30.0f))) LaunchDota2();
         ImGui::SameLine();
