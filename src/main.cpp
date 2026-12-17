@@ -20,6 +20,8 @@
 #include <cstdlib>
 #include <ctime>
 #include <shellapi.h>
+#include <shlobj.h>
+#include <commdlg.h>
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
@@ -86,6 +88,10 @@ static char g_draftPlanNotes[192] = "";
 static std::string g_launchStatus = "Steam launch ready";
 static int g_lastHistorySample = -30;
 static std::mutex g_historyMutex;
+static std::wstring g_dotaRoot;
+static int g_vpkLanguage = 0;
+static int g_vpkSelected = 0;
+static std::string g_vpkStatus = "Choose your Dota 2 installation folder.";
 
 static std::wstring AppConfigPath() {
     wchar_t path[MAX_PATH]{};
@@ -132,6 +138,131 @@ static void LaunchDota2() {
     if ((INT_PTR)result <= 32) g_launchStatus = "Could not open Steam protocol. Start Steam and retry.";
     else g_launchStatus = "Dota 2 launch requested through Steam.";
 }
+
+static std::filesystem::path VpkTargetDirectory() {
+    if (g_dotaRoot.empty()) return {};
+    return std::filesystem::path(g_dotaRoot) / L"game" / (g_vpkLanguage == 0 ? L"dota_russian" : L"dota_123");
+}
+static std::filesystem::path VpkBackupDirectory() {
+    std::error_code ec;
+    auto p = HistoryFilePath().parent_path() / L"vpk_backups";
+    std::filesystem::create_directories(p, ec);
+    return p;
+}
+static std::string WideToUtf8(const std::wstring& value) {
+    if (value.empty()) return {};
+    const int size = WideCharToMultiByte(CP_UTF8, 0, value.c_str(), (int)value.size(), nullptr, 0, nullptr, nullptr);
+    std::string out(size, '\0');
+    if (size > 0) WideCharToMultiByte(CP_UTF8, 0, value.c_str(), (int)value.size(), out.data(), size, nullptr, nullptr);
+    return out;
+}
+static void BrowseDotaRoot() {
+    BROWSEINFOW bi{};
+    bi.lpszTitle = L"Select the Dota 2 beta folder (the folder containing game)";
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    PIDLIST_ABSOLUTE pid = SHBrowseForFolderW(&bi);
+    if (!pid) return;
+    wchar_t path[MAX_PATH]{};
+    if (SHGetPathFromIDListW(pid, path)) {
+        std::filesystem::path root(path);
+        if (std::filesystem::exists(root / L"game")) {
+            g_dotaRoot = root.wstring();
+            WritePrivateProfileStringW(L"VPK", L"DotaRoot", g_dotaRoot.c_str(), AppConfigPath().c_str());
+            g_vpkStatus = "Dota 2 folder saved.";
+        } else {
+            g_vpkStatus = "Selected folder does not contain a game subfolder. Choose dota 2 beta.";
+        }
+    }
+    CoTaskMemFree(pid);
+}
+static std::vector<std::filesystem::path> ListInstalledVpks() {
+    std::vector<std::filesystem::path> files;
+    const auto dir = VpkTargetDirectory();
+    if (dir.empty()) return files;
+    std::error_code ec;
+    if (!std::filesystem::exists(dir, ec)) return files;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (ec) break;
+        if (entry.is_regular_file(ec) && Lower(entry.path().extension().string()) == ".vpk")
+            files.push_back(entry.path());
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+static std::filesystem::path LatestVpkBackup(const std::wstring& filename) {
+    const auto dir = VpkBackupDirectory();
+    const std::wstring prefix = filename + L".";
+    std::filesystem::path latest;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (ec) break;
+        const auto name = entry.path().filename().wstring();
+        if (entry.is_regular_file(ec) && name.rfind(prefix, 0) == 0 && entry.path().extension() == L".bak" &&
+            (latest.empty() || name > latest.filename().wstring())) latest = entry.path();
+    }
+    return latest;
+}
+static void ImportVpkFile() {
+    if (g_dotaRoot.empty() || !std::filesystem::exists(std::filesystem::path(g_dotaRoot) / L"game")) {
+        g_vpkStatus = "Set a valid Dota 2 beta folder first.";
+        return;
+    }
+    wchar_t file[MAX_PATH]{};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = g_hwnd;
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrFilter = L"Dota VPK files (*.vpk)\0*.vpk\0All files (*.*)\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    ofn.lpstrTitle = L"Select a VPK mod downloaded from Dota2PornFx";
+    if (!GetOpenFileNameW(&ofn)) return;
+    const std::filesystem::path source(file);
+    if (Lower(source.extension().string()) != ".vpk") {
+        g_vpkStatus = "Only .vpk files are accepted. Extract ZIP archives first.";
+        return;
+    }
+    try {
+        const auto size = std::filesystem::file_size(source);
+        if (size == 0 || size > 2ull * 1024ull * 1024ull * 1024ull) {
+            g_vpkStatus = "VPK file is empty or larger than the 2 GB safety limit.";
+            return;
+        }
+        const auto targetDir = VpkTargetDirectory();
+        std::filesystem::create_directories(targetDir);
+        const auto target = targetDir / source.filename();
+        if (std::filesystem::exists(target)) {
+            const auto now = std::time(nullptr);
+            std::tm tm{}; localtime_s(&tm, &now);
+            wchar_t stamp[32]{};
+            wcsftime(stamp, _countof(stamp), L"%Y%m%d_%H%M%S", &tm);
+            const auto backup = VpkBackupDirectory() / (target.filename().wstring() + L"." + stamp + L".bak");
+            std::filesystem::copy_file(target, backup, std::filesystem::copy_options::none);
+        }
+        std::filesystem::copy_file(source, target, std::filesystem::copy_options::overwrite_existing);
+        g_vpkStatus = "Installed " + WideToUtf8(target.filename().wstring()) + " (previous version backed up if it existed).";
+    } catch (const std::exception& e) {
+        g_vpkStatus = std::string("Install failed: ") + e.what();
+    }
+}
+static void RestoreSelectedVpk(const std::filesystem::path& target) {
+    try {
+        const auto backup = LatestVpkBackup(target.filename().wstring());
+        if (backup.empty()) {
+            std::error_code ec;
+            std::filesystem::remove(target, ec);
+            g_vpkStatus = "No backup found; removed the selected managed VPK.";
+            return;
+        }
+        std::filesystem::copy_file(backup, target, std::filesystem::copy_options::overwrite_existing);
+        std::filesystem::remove(backup);
+        g_vpkStatus = "Restored previous version of " + WideToUtf8(target.filename().wstring()) + ".";
+    } catch (const std::exception& e) {
+        g_vpkStatus = std::string("Restore failed: ") + e.what();
+    }
+}
+
 static void LoadAppSettings() {
     const auto path = AppConfigPath();
     g_autoWithDota = GetPrivateProfileIntW(L"Automation", L"AutoWithDota", 1, path.c_str()) != 0;
@@ -146,6 +277,10 @@ static void LoadAppSettings() {
     g_accent[2] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentB", 67, path.c_str()) / 100.0f));
     g_uiScale = (std::max)(0.80f, (std::min)(1.25f, (float)GetPrivateProfileIntW(L"Appearance", L"ScalePercent", 100, path.c_str()) / 100.0f));
     g_uiOpacity = (std::max)(0.55f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"OpacityPercent", 100, path.c_str()) / 100.0f));
+    wchar_t dotaRoot[MAX_PATH]{};
+    GetPrivateProfileStringW(L"VPK", L"DotaRoot", L"", dotaRoot, MAX_PATH, path.c_str());
+    g_dotaRoot = dotaRoot;
+    g_vpkLanguage = (std::max)(0, (std::min)(1, (int)GetPrivateProfileIntW(L"VPK", L"LanguageFolder", 0, path.c_str())));
 }
 static void SaveAppSettings() {
     const auto path = AppConfigPath();
@@ -791,6 +926,59 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::PopStyleColor();
         } else ImGui::TextDisabled("MANA Waiting for player data");
         ImGui::Separator();
+        ImGui::Separator();
+        if (ImGui::CollapsingHeader("VPK MOD MANAGER  /  DOTA2PORNFX", ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::TextWrapped("Install community VPK mods into a separate language folder. Original base game VPK archives are never overwritten.");
+            if (ImGui::Button("OPEN DOTA2PORNFX CATALOG", ImVec2(230, 30)))
+                ShellExecuteW(nullptr, L"open", L"https://dota2pornfx.blog/", nullptr, nullptr, SW_SHOWNORMAL);
+            ImGui::SameLine();
+            if (ImGui::Button("BACKGROUND MODS"))
+                ShellExecuteW(nullptr, L"open", L"https://dota2pornfx.blog/category/backgrounds/", nullptr, nullptr, SW_SHOWNORMAL);
+            if (ImGui::Button("HERO MODS"))
+                ShellExecuteW(nullptr, L"open", L"https://dota2pornfx.blog/category/heroes/", nullptr, nullptr, SW_SHOWNORMAL);
+            ImGui::SameLine();
+            if (ImGui::Button("TOOLS / GUIDES"))
+                ShellExecuteW(nullptr, L"open", L"https://dota2pornfx.blog/category/tools/", nullptr, nullptr, SW_SHOWNORMAL);
+            ImGui::TextDisabled("Download a VPK in your browser, then import it below. ZIP files must be extracted first.");
+            if (ImGui::Button("SELECT DOTA 2 FOLDER", ImVec2(190, 30))) BrowseDotaRoot();
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s", g_dotaRoot.empty() ? "Not selected" : WideToUtf8(g_dotaRoot).c_str());
+            const char* folders[] = { "Russian (dota_russian)", "Custom English (dota_123)" };
+            if (ImGui::Combo("Install language folder", &g_vpkLanguage, folders, IM_ARRAYSIZE(folders))) {
+                WritePrivateProfileStringW(L"VPK", L"LanguageFolder", g_vpkLanguage == 0 ? L"0" : L"1", AppConfigPath().c_str());
+            }
+            if (g_vpkLanguage == 0)
+                ImGui::TextDisabled("Steam launch option recommended by the mod guide: -language russian");
+            else
+                ImGui::TextDisabled("Steam launch option for this custom folder: -language 123");
+            if (ImGui::Button("IMPORT / INSTALL VPK", ImVec2(190, 34))) ImportVpkFile();
+            ImGui::SameLine();
+            if (ImGui::Button("OPEN MOD FOLDER")) {
+                const auto dir = VpkTargetDirectory();
+                if (!dir.empty()) {
+                    std::error_code ec; std::filesystem::create_directories(dir, ec);
+                    ShellExecuteW(nullptr, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                }
+            }
+            auto installedVpks = ListInstalledVpks();
+            if (!installedVpks.empty()) {
+                if (g_vpkSelected >= (int)installedVpks.size()) g_vpkSelected = 0;
+                auto preview = [](void* data, int index, const char** out) -> bool {
+                    auto* list = static_cast<std::vector<std::filesystem::path>*>(data);
+                    if (index < 0 || index >= (int)list->size()) return false;
+                    static thread_local std::string label;
+                    label = (*list)[index].filename().string();
+                    *out = label.c_str(); return true;
+                };
+                ImGui::Combo("Installed VPK", &g_vpkSelected, preview, &installedVpks, (int)installedVpks.size());
+                if (ImGui::Button("RESTORE PREVIOUS / REMOVE", ImVec2(220, 32)))
+                    RestoreSelectedVpk(installedVpks[g_vpkSelected]);
+            } else {
+                ImGui::TextDisabled("No VPK mods found in the selected language folder.");
+            }
+            ImGui::TextWrapped("Status: %s", g_vpkStatus.c_str());
+            ImGui::TextDisabled("Backups are stored in %%LOCALAPPDATA%%\\DotaHelperByPeell\\vpk_backups. Mods are community files; review them before use.");
+        }
         ImGui::Separator();
         ImGui::Text("APPEARANCE  /  OVERLAY LAYOUT");
         ImGui::Checkbox("Compact interface spacing", &g_compactDensity);
