@@ -298,7 +298,7 @@ static void ParseGsi(const std::string& body) {
     ultimate::LiveSample sample;
     sample.gameTime = next.gameTime; sample.gpm = next.gpm; sample.xpm = next.xpm;
     sample.gold = next.gold; sample.health = next.health; sample.lastHits = next.lastHits;
-    sample.denies = next.denies;
+    sample.denies = next.denies; sample.deaths = next.deaths;
     g_analytics.Record(sample);
     g_state = std::move(next);
 }
@@ -644,7 +644,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         }
         if (g_showPersonalCoach && ImGui::CollapsingHeader("Personal Coach 2.0", ImGuiTreeNodeFlags_DefaultOpen)) {
             ultimate::LiveSample coachSample; coachSample.gameTime=s.gameTime; coachSample.gpm=s.gpm; coachSample.xpm=s.xpm;
-            coachSample.gold=s.gold; coachSample.health=s.health; coachSample.lastHits=s.lastHits; coachSample.denies=s.denies;
+            coachSample.gold=s.gold; coachSample.health=s.health; coachSample.lastHits=s.lastHits; coachSample.denies=s.denies; coachSample.deaths=s.deaths;
             const auto tips = ultimate::BuildCoachTips(coachSample, s.heroAlive, s.respawnSeconds);
             for (const auto& tip : tips) {
                 ImGui::BulletText("%s", tip.title.c_str());
