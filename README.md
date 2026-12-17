@@ -10,14 +10,15 @@ A standalone Windows DX11 overlay for Dota 2 that uses the official Game State I
 
 ## Included features
 
-- Live player HP, mana, level, and game clock from GSI.
-- Scheduled Wisdom Shrine reminders (a schedule reminder, not confirmation that a shrine was captured).
+- Live player HP, mana, level, game clock, K/D/A, last hits, denies, buyback cost/cooldown, respawn timer, and supported hero-state flags from GSI.
+- Live GSI freshness indicator: the connection is marked waiting when no packet has arrived recently.
+- Scheduled Wisdom Rune reminders (a schedule reminder, not confirmation that a rune was collected).
 - Armlet Coach: configurable low-HP reminder, a manual ON/OFF marker, and an optional rhythm timer with audio cues.
 - Teal, Purple, and Graphite themes, UI scale and opacity controls.
 - Optional launcher integration that starts and closes the overlay with Dota 2.
 - F7 hide/show hotkey.
 - Live Dotabuff meta snapshot (win rate and pick rate) with automatic 30-minute refresh and manual refresh.
-- Draft counter advisor: enter visible enemy hero names and compare their Dotabuff “Worst Versus” matchup tables; recommendations are statistical and require manually entered picks.
+- Draft Lab: enter visible enemy picks and known allied picks manually, choose a preferred role, and compare Dotabuff “Worst Versus” matchup tables. Role is shown as planning context; current counter ranking is not role-filtered.
 - Automatic Radiant/Dire identification from the GSI `player.team` field.
 - Player economy panel: current gold, GPM, XPM (ОПМ), and estimated net worth from current gold plus known inventory item prices.
 
