@@ -1,4 +1,4 @@
-# Armlet Assistant — Product Architecture
+# DotaHelperByPeell — Product Architecture
 
 Status: proposed target architecture, not yet a code migration.
 Product direction: a Windows desktop companion for Dota 2, inspired by the usefulness of Overwolf and Dota Plus without copying their UI or using prohibited game access.
@@ -100,7 +100,7 @@ Each step ends with a working build and a short acceptance checklist before the 
 
 ## 8. Migration strategy
 
-The current repository is a small C++17/Win32/DX11/ImGui GSI overlay. It already contains useful live-state parsing, a local GSI configuration, safe Armlet Coach reminders, player economy estimates, and a Dotabuff draft prototype. It is not yet a full player-statistics product.
+The current DotaHelperByPeell repository is a small C++17/Win32/DX11/ImGui GSI overlay. It already contains useful live-state parsing, a local GSI configuration, safe Armlet Coach reminders, player economy estimates, and a Dotabuff draft prototype. It is not yet a full player-statistics product.
 
 Do not delete the current implementation in one pass. Keep it as a reference and preserve the GSI contract/known-good behaviour while building the new shell in a separate app directory or migration branch. Once the Tauri live companion is proven stable beside Dota 2, retire the old executable. Port features by module, not by copying the monolithic main.cpp.
 
