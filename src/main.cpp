@@ -22,6 +22,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <commdlg.h>
+#include <vector>
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
@@ -183,7 +184,7 @@ static std::vector<std::filesystem::path> ListInstalledVpks() {
     if (!std::filesystem::exists(dir, ec)) return files;
     for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
         if (ec) break;
-        if (entry.is_regular_file(ec) && Lower(entry.path().extension().string()) == ".vpk")
+        if (entry.is_regular_file(ec) && _wcsicmp(entry.path().extension().c_str(), L".vpk") == 0)
             files.push_back(entry.path());
     }
     std::sort(files.begin(), files.end());
@@ -210,7 +211,7 @@ static void ImportVpkFile() {
     wchar_t file[MAX_PATH]{};
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = g_hwnd;
+    ofn.hwndOwner = nullptr;
     ofn.lpstrFile = file;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrFilter = L"Dota VPK files (*.vpk)\0*.vpk\0All files (*.*)\0*.*\0";
@@ -219,7 +220,7 @@ static void ImportVpkFile() {
     ofn.lpstrTitle = L"Select a VPK mod downloaded from Dota2PornFx";
     if (!GetOpenFileNameW(&ofn)) return;
     const std::filesystem::path source(file);
-    if (Lower(source.extension().string()) != ".vpk") {
+    if (_wcsicmp(source.extension().c_str(), L".vpk") != 0) {
         g_vpkStatus = "Only .vpk files are accepted. Extract ZIP archives first.";
         return;
     }
