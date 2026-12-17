@@ -86,6 +86,7 @@ static bool g_draftNeedsFrontline = false;
 static bool g_draftNeedsDisable = false;
 static bool g_draftNeedsWaveclear = false;
 static char g_draftPlanNotes[192] = "";
+static int g_activeTab = 0;
 static std::string g_launchStatus = "Steam launch ready";
 static int g_lastHistorySample = -30;
 static std::mutex g_historyMutex;
@@ -698,6 +699,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::TextColored(liveConnected ? ImVec4(0.30f,0.86f,0.68f,1) : ImVec4(0.95f,0.66f,0.30f,1),
             "%s", liveConnected ? "● CONNECTED" : "● WAITING");
         ImGui::Spacing();
+        const char* appTabs[] = { "OVERVIEW", "DRAFT & META", "COACH", "VPK MANAGER", "SETTINGS" };
+        const float tabWidth = (ImGui::GetContentRegionAvail().x - 4.0f * ImGui::GetStyle().ItemSpacing.x) / 5.0f;
+        for (int tab = 0; tab < IM_ARRAYSIZE(appTabs); ++tab) {
+            if (tab > 0) ImGui::SameLine();
+            if (g_activeTab == tab) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(g_accent[0] * 0.42f, g_accent[1] * 0.42f, g_accent[2] * 0.42f, 1.0f));
+            if (ImGui::Button(appTabs[tab], ImVec2(tabWidth, 34.0f))) g_activeTab = tab;
+            if (g_activeTab == tab) ImGui::PopStyleColor();
+        }
+        ImGui::Separator();
+        ImGui::Spacing();
+        if (g_activeTab == 0) {
+        ImGui::BeginChild("player_card"        ImGui::BeginChild("player_card"        ImGui::Spacing();
         ImGui::BeginChild("player_card", ImVec2(0, 62), true);
         ImGui::TextDisabled("CURRENT PLAYER");
         ImGui::Text("%s", s.player.c_str());
@@ -730,6 +743,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::EndChild();
         ImGui::Spacing();
         ImGui::Separator();
+        }
+        if (g_activeTab == 1) {
         ImGui::Text("CURRENT META  /  DOTABUFF");
         auto meta = dotabuff::GetSnapshot();
         const std::string metaLine = meta.status + (meta.updated.empty() ? "" : "  |  updated " + meta.updated);
@@ -815,6 +830,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::TextDisabled("Allied synergy data will appear when Dotabuff Best With pages are available.");
         }
         ImGui::Spacing();
+        }
+        if (g_activeTab == 2) {
         if (g_showAnalytics && ImGui::CollapsingHeader("Live Match Analytics 2.0", ImGuiTreeNodeFlags_DefaultOpen)) {
             ImGui::TextDisabled("Local session samples from GSI; history is kept in memory for this session only.");
             ImGui::Text("Session: %d min  |  Samples: %d", analytics.sessionSeconds / 60, (int)analytics.samples.size());
@@ -863,6 +880,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::Text("Saved GSI samples: %d", HistoryRowCount());
             ImGui::TextDisabled("Stored locally in %%LOCALAPPDATA%%\\DotaHelperByPeell\\match_history.csv (one sample every 30 game seconds).");
         }
+        }
+        if (g_activeTab == 0) {
         ImGui::Text("PLAYER ECONOMY  /  DOTA PLUS STYLE");
         ImGui::BeginChild("economy_card", ImVec2(0, 86), true);
         if (s.estimatedNetWorth >= 0)
@@ -928,6 +947,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         } else ImGui::TextDisabled("MANA Waiting for player data");
         ImGui::Separator();
         ImGui::Separator();
+        }
+        if (g_activeTab == 3) {
         if (ImGui::CollapsingHeader("VPK MOD MANAGER  /  DOTA2PORNFX", ImGuiTreeNodeFlags_DefaultOpen)) {
             ImGui::TextWrapped("Install community VPK mods into a separate language folder. Original base game VPK archives are never overwritten.");
             if (ImGui::Button("OPEN DOTA2PORNFX CATALOG", ImVec2(230, 30)))
@@ -981,6 +1002,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             ImGui::TextDisabled("Backups are stored in %%LOCALAPPDATA%%\\DotaHelperByPeell\\vpk_backups. Mods are community files; review them before use.");
         }
         ImGui::Separator();
+        }
+        if (g_activeTab == 4) {
         ImGui::Text("APPEARANCE  /  OVERLAY LAYOUT");
         ImGui::Checkbox("Compact interface spacing", &g_compactDensity);
         ImGui::Checkbox("Show Live Match Analytics", &g_showAnalytics);
@@ -1050,6 +1073,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
                 }
             }
             ImGui::TextDisabled("Visual/audio cues only. No game input automation or hidden-state access.");
+        }
         }
         ImGui::TextDisabled("F7  Hide / show     |     GSI  127.0.0.1:3000");
         ImGui::End();
