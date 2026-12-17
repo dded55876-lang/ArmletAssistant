@@ -32,6 +32,7 @@ A standalone Windows DX11 overlay for Dota 2 that uses the official Game State I
 
 - Steam Dota 2 launcher: the PLAY DOTA 2 button opens the official Steam protocol for app 570; Steam must be installed and signed in.
 - Persistent match history: GSI samples are appended locally every 30 game seconds to %LOCALAPPDATA%\\DotaHelperByPeell\\match_history.csv; the UI shows the saved sample count.
+- VPK Mod Manager: opens the Dota2PornFx catalogue and category pages, imports downloaded `.vpk` files into a separate `game/dota_russian` or `game/dota_123` language folder, backs up same-name managed mods before replacement, lists installed VPKs, and restores the previous version or removes the selected managed mod. It never overwrites the base game VPK archives. ZIP downloads must be extracted manually before import.
 
 ## Source integrations
 
@@ -58,3 +59,7 @@ Economy limitation: GSI supplies current gold, GPM, XPM and item slot data, but 
 Draft limitation: the standard GSI feed does not provide the complete enemy draft during the pick phase. The side is detected from the local player's GSI team field, but enemy heroes must be entered manually in the draft advisor. Dotabuff may rate-limit or block automated page requests; when that happens the app shows an unavailable status rather than inventing statistics.
 
 GSI exposes only the game-state fields provided by Dota 2. The app cannot reveal hidden or undetected wards, enemy fog-of-war information, item toggle state, incoming projectile details, or other unavailable game internals. Wisdom Shrine reminders are based on the expected schedule and do not verify the objective's actual state.
+
+### VPK mods
+
+Select the Dota 2 `dota 2 beta` folder (the folder containing `game`), choose the target language folder, open Dota2PornFx in your browser, download a `.vpk`, then use **IMPORT / INSTALL VPK**. The Russian folder uses `-language russian`; the custom `dota_123` folder uses `-language 123` as described by the community guide. Backups are stored under `%LOCALAPPDATA%\\DotaHelperByPeell\\vpk_backups`. Community VPKs are third-party files: inspect downloads, read their installation notes, and use at your own risk. This manager does not modify the original base archives or bypass anti-cheat/protection systems.
