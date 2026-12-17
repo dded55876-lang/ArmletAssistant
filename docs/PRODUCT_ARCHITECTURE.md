@@ -56,7 +56,7 @@ Suggested feature modules:
 - players: Steam ID search, profile, recent matches, hero trends
 - draft: manual/visible picks, roles, counters, synergies, confidence/sample size
 - heroes: abilities, talents, items, builds, matchup data
-- live: GSI status, local player HP/mana/level/clock/economy when provided
+- live: GSI status/freshness, local player HP/mana/level/clock/economy, K/D/A, last hits/denies, buyback and respawn data, and supported hero-state flags when provided
 - post-match: farm, KDA, participation, economy, timelines when provider data exists
 - settings: data providers, refresh, overlay, privacy, appearance
 
