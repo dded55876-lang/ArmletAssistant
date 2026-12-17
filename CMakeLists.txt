@@ -23,5 +23,5 @@ target_include_directories(DotaHelperByPeell PRIVATE
   ${imgui_SOURCE_DIR}
   ${imgui_SOURCE_DIR}/backends
 )
-target_link_libraries(DotaHelperByPeell PRIVATE d3d11 dxgi d3dcompiler ws2_32)
+target_link_libraries(DotaHelperByPeell PRIVATE d3d11 dxgi d3dcompiler ws2_32 shell32)
 target_compile_definitions(DotaHelperByPeell PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
