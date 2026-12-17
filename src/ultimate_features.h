@@ -27,8 +27,12 @@ class SessionAnalytics {
 public:
     void Record(const LiveSample& sample) {
         if (sample.gameTime < 0) return;
+        if (started_.time_since_epoch().count() == 0)
+            started_ = std::chrono::steady_clock::now();
         if (lastGameTime_ >= 0 && sample.gameTime < lastGameTime_) {
             samples_.clear();
+            bestGpm_ = -1;
+            bestXpm_ = -1;
             started_ = std::chrono::steady_clock::now();
         }
         lastGameTime_ = sample.gameTime;
