@@ -60,7 +60,7 @@ static bool g_autoWithDota = true;
 static bool g_wisdomAlerts = true;
 static int g_theme = 0;
 static bool g_customAccent = false;
-static float g_accent[3] = {0.30f, 0.82f, 0.67f};
+static float g_accent[3] = {0.92f, 0.56f, 0.25f};
 static float g_uiScale = 1.0f;
 static float g_uiOpacity = 1.0f;
 static bool g_showArmletCoach = true;
@@ -274,9 +274,9 @@ static void LoadAppSettings() {
     g_armletRhythmSeconds = (std::max)(0.5f, (std::min)(3.0f, (float)GetPrivateProfileIntW(L"ArmletCoach", L"RhythmMs", 800, path.c_str()) / 1000.0f));
     g_theme = (std::max)(0, (std::min)(2, (int)GetPrivateProfileIntW(L"Appearance", L"Theme", 0, path.c_str())));
     g_customAccent = GetPrivateProfileIntW(L"Appearance", L"CustomAccent", 0, path.c_str()) != 0;
-    g_accent[0] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentR", 30, path.c_str()) / 100.0f));
-    g_accent[1] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentG", 82, path.c_str()) / 100.0f));
-    g_accent[2] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentB", 67, path.c_str()) / 100.0f));
+    g_accent[0] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentR", 92, path.c_str()) / 100.0f));
+    g_accent[1] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentG", 56, path.c_str()) / 100.0f));
+    g_accent[2] = (std::max)(0.0f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"AccentB", 25, path.c_str()) / 100.0f));
     g_uiScale = (std::max)(0.80f, (std::min)(1.25f, (float)GetPrivateProfileIntW(L"Appearance", L"ScalePercent", 100, path.c_str()) / 100.0f));
     g_uiOpacity = (std::max)(0.55f, (std::min)(1.0f, (float)GetPrivateProfileIntW(L"Appearance", L"OpacityPercent", 100, path.c_str()) / 100.0f));
     wchar_t dotaRoot[MAX_PATH]{};
@@ -601,7 +601,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     // Standalone desktop application window (not an in-game overlay).
     // Standard Windows frame provides title bar, minimize/maximize and user resizing.
     g_hwnd = CreateWindowExW(0,
-        wc.lpszClassName, L"DotaHelperByPeell",
+        wc.lpszClassName, L"DotaHelperByPeell — Dota 2 Companion",
         WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT, CW_USEDEFAULT, 920, 760,
         nullptr, nullptr, wc.hInstance, nullptr);
@@ -616,15 +616,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui::StyleColorsDark();
     ImGui::GetIO().IniFilename = nullptr;
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 16.0f; style.ChildRounding = 12.0f;
-    style.FrameRounding = 8.0f; style.GrabRounding = 8.0f;
+    style.WindowRounding = 10.0f; style.ChildRounding = 9.0f;
+    style.FrameRounding = 6.0f; style.GrabRounding = 6.0f;
     style.PopupRounding = 10.0f; style.ScrollbarRounding = 10.0f;
-    style.WindowPadding = ImVec2(20, 18); style.FramePadding = ImVec2(11, 8);
+    style.WindowPadding = ImVec2(16, 14); style.FramePadding = ImVec2(10, 7);
     style.ItemSpacing = ImVec2(11, 10); style.ItemInnerSpacing = ImVec2(8, 7);
     style.WindowBorderSize = 0.0f; style.FrameBorderSize = 0.0f; style.IndentSpacing = 18.0f;
     ImVec4* colors = style.Colors;
-    colors[ImGuiCol_WindowBg] = ImVec4(0.035f,0.047f,0.075f,0.97f);
-    colors[ImGuiCol_ChildBg] = ImVec4(0.065f,0.082f,0.12f,0.92f);
+    colors[ImGuiCol_WindowBg] = ImVec4(0.025f,0.028f,0.040f,0.99f);
+    colors[ImGuiCol_ChildBg] = ImVec4(0.055f,0.060f,0.078f,0.98f);
     colors[ImGuiCol_Border] = ImVec4(0.16f,0.20f,0.28f,0.55f);
     colors[ImGuiCol_Text] = ImVec4(0.91f,0.94f,0.98f,1);
     colors[ImGuiCol_TextDisabled] = ImVec4(0.48f,0.55f,0.66f,1);
@@ -699,10 +699,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
 
         // YouTube-inspired desktop shell: persistent left navigation + top command bar.
         ImGui::BeginChild("left_navigation", ImVec2(184.0f, 0.0f), true);
-        ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "◉  DOTAHELPER");
-        ImGui::TextDisabled("BY PEELL");
+        ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "◈  DOTAHELPER");
+        ImGui::TextDisabled("DOTAHELPER  /  OVERPLUS-INSPIRED");
         ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
-        const char* navLabels[] = { "⌂  Главная", "⚔  Драфт и мета", "◈  Тренер", "▣  VPK моды", "⚙  Настройки" };
+        const char* navLabels[] = { "⌂  Обзор / Dota Plus", "⚔  Meta Tracker", "◈  AI Coach", "✦  Косметика и моды", "⚙  Настройки" };
         for (int tab = 0; tab < IM_ARRAYSIZE(navLabels); ++tab) {
             if (g_activeTab == tab) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(g_accent[0] * 0.36f, g_accent[1] * 0.36f, g_accent[2] * 0.36f, 1.0f));
@@ -721,7 +721,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::EndChild();
         ImGui::SameLine(0.0f, 14.0f);
         ImGui::BeginChild("main_workspace", ImVec2(0.0f, 0.0f), false);
-        const char* sectionNames[] = { "OVERVIEW", "DRAFT & META", "COACH", "VPK MANAGER", "SETTINGS" };
+        const char* sectionNames[] = { "DOTA PLUS STYLE", "META TRACKER", "AI COACH", "COSMETICS", "SETTINGS" };
         ImGui::BeginChild("top_command_bar", ImVec2(0.0f, 58.0f), true);
         ImGui::TextColored(ImVec4(g_accent[0], g_accent[1], g_accent[2], 1.0f), "DOTA 2 COMPANION");
         ImGui::SameLine();
@@ -1034,7 +1034,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui::Checkbox("Show Smart Build Advisor", &g_showBuildAdvisor);
         ImGui::TextDisabled("Panel visibility and compact spacing are session settings in this prototype.");
         ImGui::TextDisabled("Make the companion feel like your own.");
-        const char* themes[] = { "Ocean Teal", "Royal Purple", "Graphite" };
+        const char* themes[] = { "Ember Gold", "Royal Purple", "Graphite" };
         if (ImGui::Combo("Base theme", &g_theme, themes, IM_ARRAYSIZE(themes))) SaveAppSettings();
         if (ImGui::Checkbox("Use custom accent color", &g_customAccent)) SaveAppSettings();
         if (g_customAccent) {
@@ -1042,13 +1042,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             if (ImGui::ColorEdit3("Accent color", g_accent, ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_NoInputs)) SaveAppSettings();
             ImGui::SameLine();
             if (ImGui::Button("Reset accent")) {
-                g_accent[0] = 0.30f; g_accent[1] = 0.82f; g_accent[2] = 0.67f;
+                g_accent[0] = 0.92f; g_accent[1] = 0.56f; g_accent[2] = 0.25f;
                 SaveAppSettings();
             }
         } else {
             if (g_theme == 1) { g_accent[0] = 0.78f; g_accent[1] = 0.48f; g_accent[2] = 1.0f; }
             else if (g_theme == 2) { g_accent[0] = 0.80f; g_accent[1] = 0.85f; g_accent[2] = 0.88f; }
-            else { g_accent[0] = 0.30f; g_accent[1] = 0.82f; g_accent[2] = 0.67f; }
+            else { g_accent[0] = 0.92f; g_accent[1] = 0.56f; g_accent[2] = 0.25f; }
         }
         if (ImGui::SliderFloat("Interface scale", &g_uiScale, 0.80f, 1.25f, "%.0f%%")) SaveAppSettings();
         if (ImGui::SliderFloat("Panel opacity", &g_uiOpacity, 0.55f, 1.0f, "%.0f%%")) SaveAppSettings();
