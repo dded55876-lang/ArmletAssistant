@@ -182,8 +182,8 @@ inline std::vector<SynergyStat> ParseBestWith(const std::string& html) {
     auto endSection = html.find("Worst Versus", section);
     if (endSection == std::string::npos) endSection = html.find("Last Updated", section);
     const std::string part = html.substr(section, endSection == std::string::npos ? std::string::npos : endSection - section);
-    const std::regex rowRe(R"rx(<tr[^>]*>([\s\\S]*?)</tr>)rx", std::regex_constants::icase);
-    const std::regex heroRe(R"rx(<a[^>]*href="/heroes/([^"]+)"[^>]*>([\s\\S]*?)</a>)rx", std::regex_constants::icase);
+    const std::regex rowRe(R"rx(<tr[^>]*>([\s\S]*?)</tr>)rx", std::regex_constants::icase);
+    const std::regex heroRe(R"rx(<a[^>]*href="/heroes/([^"]+)"[^>]*>([\s\S]*?)</a>)rx", std::regex_constants::icase);
     const std::regex pctRe(R"rx(([0-9]+(?:\.[0-9]+)?)%)rx");
     for (std::sregex_iterator it(part.begin(), part.end(), rowRe), end; it != end; ++it) {
         const std::string row = (*it)[1].str();
